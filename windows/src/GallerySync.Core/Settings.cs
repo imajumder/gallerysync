@@ -16,6 +16,21 @@ public sealed record AppSettings
     [JsonPropertyName("deviceId")] public string DeviceId { get; init; } = "laptop";
     [JsonPropertyName("protectedPassword")] public string ProtectedPassword { get; init; } = string.Empty;
 
+    /// <summary>How often the daemon looks for work. 60 s floor, one hour ceiling.</summary>
+    [JsonPropertyName("pollIntervalSeconds")]
+    public int PollIntervalSeconds { get; init; } = DefaultPollSeconds;
+
+    /// <summary>Per-user HKCU Run entry; the installer writes the same value.</summary>
+    [JsonPropertyName("autostart")] public bool Autostart { get; init; } = true;
+
+    public const int DefaultPollSeconds = 300;
+    public const int MinPollSeconds = 60;
+    public const int MaxPollSeconds = 3600;
+
+    [JsonIgnore]
+    public TimeSpan PollInterval =>
+        TimeSpan.FromSeconds(Math.Clamp(PollIntervalSeconds, MinPollSeconds, MaxPollSeconds));
+
     [JsonIgnore]
     public bool IsComplete =>
         !string.IsNullOrWhiteSpace(ProjectUrl)

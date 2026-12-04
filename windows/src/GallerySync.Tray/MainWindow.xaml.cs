@@ -8,6 +8,14 @@ namespace GallerySync.Tray;
 
 public partial class MainWindow : System.Windows.Window
 {
+    private static readonly (string Label, int Seconds)[] Intervals =
+    [
+        ("every minute", 60),
+        ("every 5 minutes", 300),
+        ("every 15 minutes", 900),
+        ("every hour", 3600),
+    ];
+
     private readonly SettingsStore _settingsStore = new();
     private AppSettings? _settings;
     private CancellationTokenSource? _running;
@@ -16,10 +24,19 @@ public partial class MainWindow : System.Windows.Window
     {
         InitializeComponent();
 
+        PollBox.ItemsSource = Intervals.Select(interval => interval.Label).ToArray();
+        PollBox.SelectedIndex = 1;
+
         _settings = _settingsStore.Load();
         if (_settings is not null)
         {
             Fill(_settings);
+            // The saved preference wins over whatever the registry says today.
+            Autostart.SetEnabled(_settings.Autostart);
+        }
+        else
+        {
+            AutostartBox.IsChecked = Autostart.IsEnabled();
         }
 
         if (string.IsNullOrWhiteSpace(DestinationBox.Text))
@@ -29,8 +46,15 @@ public partial class MainWindow : System.Windows.Window
         }
 
         Log($"Settings file: {_settingsStore.FilePath}");
-        Log("Waiting for a sync. The tray menu can start one while this window is closed.");
+        Log("Checking for photos on a timer; the tray menu can start one at any time.");
+        Log($"Autostart: {(Autostart.IsEnabled() ? "on" : "off")} — {Autostart.ExecutablePath}");
     }
+
+    /// <summary>Current interval for the scheduler; follows the saved settings.</summary>
+    public TimeSpan PollInterval => _settings?.PollInterval
+                                    ?? TimeSpan.FromSeconds(Intervals[PollBox.SelectedIndex].Seconds);
+
+    public void LogLine(string message) => Log(message);
 
     private void Fill(AppSettings settings)
     {
@@ -38,6 +62,10 @@ public partial class MainWindow : System.Windows.Window
         KeyBox.Text = settings.PublishableKey;
         EmailBox.Text = settings.Email;
         DestinationBox.Text = settings.DestinationRoot;
+
+        var index = Array.FindIndex(Intervals, interval => interval.Seconds == settings.PollIntervalSeconds);
+        PollBox.SelectedIndex = index >= 0 ? index : 1;
+        AutostartBox.IsChecked = settings.Autostart;
 
         try
         {
@@ -53,6 +81,7 @@ public partial class MainWindow : System.Windows.Window
     private bool TryRead(out AppSettings settings)
     {
         var password = PasswordBox.Password;
+        var interval = Intervals[Math.Clamp(PollBox.SelectedIndex, 0, Intervals.Length - 1)].Seconds;
 
         settings = new AppSettings
         {
@@ -61,6 +90,8 @@ public partial class MainWindow : System.Windows.Window
             Email = EmailBox.Text.Trim(),
             DestinationRoot = DestinationBox.Text.Trim(),
             ProtectedPassword = password.Length > 0 ? SettingsStore.ProtectPassword(password) : string.Empty,
+            PollIntervalSeconds = interval,
+            Autostart = AutostartBox.IsChecked == true,
         };
 
         if (string.IsNullOrWhiteSpace(settings.ProjectUrl)
@@ -103,9 +134,11 @@ public partial class MainWindow : System.Windows.Window
 
             _settingsStore.Save(candidate);
             _settings = candidate;
+            Autostart.SetEnabled(candidate.Autostart);
 
             Log($"Signed in as {candidate.Email}; owner {client.UserId}");
             Log($"Saved to {_settingsStore.FilePath} (password sealed with DPAPI)");
+            Log($"Autostart: {(candidate.Autostart ? "on" : "off")}, checking {candidate.PollInterval.TotalMinutes:F0} minute(s)");
         }
         catch (Exception exception)
         {
@@ -119,14 +152,10 @@ public partial class MainWindow : System.Windows.Window
 
     private void Sync_Click(object sender, RoutedEventArgs e) => _ = SyncNowAsync();
 
-    public async Task SyncNowAsync()
+    internal async Task<SyncOutcome> SyncNowAsync()
     {
-        if (_running is not null)
-        {
-            Log("A sync is already running.");
-            return;
-        }
-        if (!TryRead(out var candidate)) return;
+        if (_running is not null) return SyncOutcome.Skipped("syncing");
+        if (!TryRead(out var candidate)) return SyncOutcome.Skipped("not configured");
 
         _running = new CancellationTokenSource();
         SyncButton.IsEnabled = false;
@@ -135,7 +164,6 @@ public partial class MainWindow : System.Windows.Window
         {
             using var client = new SupabaseClient(candidate.ProjectUrl, candidate.PublishableKey);
             await client.SignInAsync(candidate.Email, PasswordBox.Password, _running.Token);
-            Log($"Signed in; owner {client.UserId}. Looking for work.");
 
             var engine = new SyncEngine(client, candidate.DestinationRoot, Log);
             var report = await engine.RunOnceAsync(_running.Token);
@@ -149,10 +177,28 @@ public partial class MainWindow : System.Windows.Window
             // The password was proven to work, so remember it for the tray and the next start.
             _settingsStore.Save(candidate);
             _settings = candidate;
+
+            return new SyncOutcome(true, report.Ok, $"synced {DateTime.Now:HH:mm}", !report.Ok, false);
+        }
+        catch (StoreException exception) when (exception.Code == ErrorCodes.ProjectPaused)
+        {
+            Log("The project looks paused — Dashboard → Settings → Resume project, then it will retry.");
+            return new SyncOutcome(true, false, "project paused", true, true);
+        }
+        catch (StoreException exception) when (exception.Code == ErrorCodes.Unreachable)
+        {
+            Log("Cannot reach the project — offline, or the project is down. Will retry.");
+            return new SyncOutcome(true, false, "offline", true, false);
+        }
+        catch (StoreException exception) when (exception.Code is ErrorCodes.AuthInvalid or ErrorCodes.AuthExpired)
+        {
+            Log("Sign-in failed — open GallerySync and check the email and password.");
+            return new SyncOutcome(true, false, "sign in needed", false, false);
         }
         catch (Exception exception)
         {
             Log("Sync failed — " + ErrorClassifier.Describe(exception));
+            return new SyncOutcome(true, false, "error", true, false);
         }
         finally
         {

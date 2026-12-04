@@ -44,6 +44,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+; checkedonce keeps whatever the user chose on a reinstall or upgrade.
+Name: "autostart"; Description: "Start GallerySync when I sign in"; GroupDescription: "Startup:"; Flags: checkedonce
+
+[Registry]
+; The app writes and removes the same value from its own checkbox; uninsdeletevalue makes an
+; uninstall clean it up too. Nothing here is a secret.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; \
+    ValueName: "GallerySync"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Files]
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

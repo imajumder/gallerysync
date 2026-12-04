@@ -1,7 +1,7 @@
 <Window x:Class="GallerySync.Tray.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GallerySync" Height="640" Width="760"
+        Title="GallerySync" Height="700" Width="760"
         WindowStartupLocation="CenterScreen"
         Background="#FFF6F6F8" FontFamily="Segoe UI" FontSize="13">
     <Grid Margin="22">
@@ -30,6 +30,8 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" Grid.Column="0" Text="Project URL" VerticalAlignment="Center" Margin="0,0,0,8" />
@@ -47,10 +49,16 @@
             <PasswordBox Grid.Row="3" Grid.Column="1" x:Name="PasswordBox" Margin="0,0,0,8" Padding="6,3"
                          ToolTip="Sealed with Windows DPAPI for this user account; never written in clear text" />
 
-            <TextBlock Grid.Row="4" Grid.Column="0" Text="Destination folder" VerticalAlignment="Center" />
-            <TextBox   Grid.Row="4" Grid.Column="1" x:Name="DestinationBox" Padding="6,3" />
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="Destination folder" VerticalAlignment="Center" Margin="0,0,0,8" />
+            <TextBox   Grid.Row="4" Grid.Column="1" x:Name="DestinationBox" Margin="0,0,0,8" Padding="6,3" />
             <Button    Grid.Row="4" Grid.Column="2" x:Name="BrowseButton" Content="Browse…"
-                       Margin="8,0,0,0" Padding="12,4" Click="Browse_Click" />
+                       Margin="8,0,0,8" Padding="12,4" Click="Browse_Click" />
+
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="Check for photos" VerticalAlignment="Center" Margin="0,0,0,8" />
+            <ComboBox  Grid.Row="5" Grid.Column="1" x:Name="PollBox" Margin="0,0,0,8" Padding="6,3" />
+
+            <CheckBox  Grid.Row="6" Grid.Column="1" x:Name="AutostartBox"
+                       Content="Start GallerySync when I sign in" Margin="0,0,0,4" />
         </Grid>
 
         <TextBox Grid.Row="2" x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"
