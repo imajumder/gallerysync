@@ -33,6 +33,11 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
+; The tray app holds its own files open. Without this, a silent uninstall cannot replace
+; unins000.exe and dies part-way through, leaving the program installed. force closes the
+; app without a prompt (a silent run has no prompt to show) and does not restart it.
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -48,5 +53,39 @@ Name: "{group}\GallerySync"; Filename: "{app}\{#AppExe}"
 Name: "{group}\Uninstall GallerySync"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\GallerySync"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
-[Run]
-Filename: "{app}\{#AppExe}"; Description: "Start GallerySync"; Flags: nowait postinstall skipifsilent
+; There is deliberately no [Run] entry. Measured behaviour: a [Run] entry with
+; postinstall skipifsilent unchecked still started the app during /VERYSILENT, and the running
+; app then blocked its own uninstaller. Install leaves the app stopped; the Start Menu
+; shortcut is the way in.
+
+[UninstallDelete]
+; Setup does not remove a program folder it did not create itself (a pre-existing empty
+; dir survives an otherwise complete uninstall). Remove it when it is empty, and never
+; touch anything that is not: the destination folder is a different path entirely.
+Type: dirifempty; Name: "{app}"
+Type: dirifempty; Name: "{group}"
+
+[Code]
+// A tray app holds its own exe and DLLs open. Restart Manager (CloseApplications) did not
+// close it in a silent run, so stop it directly before the first file is deleted.
+procedure StopTrayApp;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    StopTrayApp;
+end;
+
+// Same problem on a reinstall or upgrade over a running copy.
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    StopTrayApp;
+end;
