@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "note": "Destination filename on Windows. The extension always comes from mime_type. Names are hostile input: no traversal, no control characters, no reserved device names, no overlong paths. contentHashForFallback is used only for the fallback stem.",
+  "maxChars": 120,
+  "fallbackStemPrefix": "photo-",
+  "contentHashForFallback": "ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498",
+  "cases": [
+    {
+      "name": "ordinary",
+      "input": { "originalFilename": "IMG_20261204_101500.jpg", "mimeType": "image/jpeg" },
+      "expected": "IMG_20261204_101500.jpg"
+    },
+    {
+      "name": "path-traversal-is-flattened",
+      "input": { "originalFilename": "../../etc/passwd", "mimeType": "image/jpeg" },
+      "expected": "passwd.jpg"
+    },
+    {
+      "name": "windows-path-is-flattened",
+      "input": { "originalFilename": "C:\\Users\\me\\Pictures\\holiday.jpg", "mimeType": "image/jpeg" },
+      "expected": "holiday.jpg"
+    },
+    {
+      "name": "reserved-device-name",
+      "input": { "originalFilename": "CON.jpg", "mimeType": "image/jpeg" },
+      "expected": "_CON.jpg"
+    },
+    {
+      "name": "illegal-characters-removed",
+      "input": { "originalFilename": "a<b>c:d\"e|f?g*h.jpg", "mimeType": "image/jpeg" },
+      "expected": "abcdefgh.jpg"
+    },
+    {
+      "name": "empty-name-falls-back",
+      "input": { "originalFilename": "", "mimeType": "image/jpeg" },
+      "expected": "photo-ef3dba5c.jpg"
+    },
+    {
+      "name": "unicode-and-spaces-preserved",
+      "input": { "originalFilename": "截图 2026-12-04 10.15.00.png", "mimeType": "image/png" },
+      "expected": "截图 2026-12-04 10.15.00.png"
+    },
+    {
+      "name": "extension-follows-mime-type",
+      "input": { "originalFilename": "IMG_0007.HEIC", "mimeType": "image/heic" },
+      "expected": "IMG_0007.heic"
+    },
+    {
+      "name": "trailing-dot",
+      "input": { "originalFilename": "photo.", "mimeType": "image/jpeg" },
+      "expected": "photo.jpg"
+    },
+    {
+      "name": "dotfile",
+      "input": { "originalFilename": ".hidden", "mimeType": "image/webp" },
+      "expected": "hidden.webp"
+    },
+    {
+      "name": "dots-and-spaces-only-falls-back",
+      "input": { "originalFilename": "   .  ", "mimeType": "image/jpeg" },
+      "expected": "photo-ef3dba5c.jpg"
+    },
+    {
+      "name": "internal-dots-kept",
+      "input": { "originalFilename": "a.b.c.jpg", "mimeType": "image/jpeg" },
+      "expected": "a.b.c.jpg"
+    },
+    {
+      "name": "reserved-name-without-extension",
+      "input": { "originalFilename": "NUL", "mimeType": "image/png" },
+      "expected": "_NUL.png"
+    },
+    {
+      "name": "control-characters-removed",
+      "input": { "originalFilename": "a\u0000b\u001fc\u007fd.jpg", "mimeType": "image/jpeg" },
+      "expected": "abcd.jpg"
+    },
+    {
+      "name": "overlong-name-truncated-to-120",
+      "input": { "originalFilenameRepeat": { "char": "b", "count": 200, "suffix": ".jpg" }, "mimeType": "image/jpeg" },
+      "expectedRepeat": { "char": "b", "count": 116, "suffix": ".jpg" },
+      "expectedLength": 120
+    }
+  ]
+}

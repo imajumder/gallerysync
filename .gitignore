@@ -1,0 +1,35 @@
+# Local secrets — never commit. The wizards write these; CI holds its own copies.
+.env
+.env.*
+!.env.example
+
+# Harness output and logs
+*.log
+*.tmp
+*.part
+node_modules/
+
+# .NET
+bin/
+obj/
+*.user
+
+# Android
+.gradle/
+local.properties
+build/
+.cxx/
+captures/
+
+# Signing material
+*.keystore
+*.jks
+*.pfx
+*.p12
+
+# Editors / OS
+.idea/
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini

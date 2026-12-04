@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "note": "producer = phone (writes bytes), consumer = laptop (reads bytes, deletes object). A change to the same state is an idempotent re-assert, allowed except on a terminal tombstone.",
+  "states": ["pending", "uploaded", "downloaded", "purged"],
+  "cases": [
+    { "from": "pending", "to": "uploaded", "actor": "producer", "allowed": true, "why": "bytes are in the bucket at object_key" },
+    { "from": "pending", "to": "uploaded", "actor": "consumer", "allowed": false, "why": "the consumer never uploads" },
+    { "from": "pending", "to": "downloaded", "actor": "consumer", "allowed": false, "why": "skips the only proof that the bytes exist" },
+    { "from": "pending", "to": "purged", "actor": "producer", "allowed": true, "why": "abandoned: 14 days old, object absent, reason=abandoned" },
+    { "from": "pending", "to": "purged", "actor": "consumer", "allowed": true, "why": "same abandoned rule, confirmed by the reader" },
+    { "from": "uploaded", "to": "downloaded", "actor": "consumer", "allowed": true, "why": "local file written atomically and re-hashed" },
+    { "from": "uploaded", "to": "downloaded", "actor": "producer", "allowed": false, "why": "the producer cannot vouch for a laptop's disk" },
+    { "from": "uploaded", "to": "purged", "actor": "consumer", "allowed": false, "why": "would delete bytes nobody verified" },
+    { "from": "downloaded", "to": "purged", "actor": "consumer", "allowed": true, "why": "object confirmed gone, reason=synced" },
+    { "from": "downloaded", "to": "uploaded", "actor": "producer", "allowed": false, "why": "backwards transition" },
+    { "from": "downloaded", "to": "uploaded", "actor": "consumer", "allowed": false, "why": "backwards transition" },
+    { "from": "downloaded", "to": "downloaded", "actor": "consumer", "allowed": true, "why": "idempotent re-assert" },
+    { "from": "uploaded", "to": "uploaded", "actor": "producer", "allowed": true, "why": "idempotent re-mark after a retried upload" },
+    { "from": "pending", "to": "pending", "actor": "producer", "allowed": true, "why": "row created, upload still outstanding" },
+    { "from": "purged", "to": "pending", "actor": "producer", "allowed": false, "why": "tombstones are terminal" },
+    { "from": "purged", "to": "purged", "actor": "consumer", "allowed": false, "why": "terminal state, nothing to re-assert" }
+  ]
+}

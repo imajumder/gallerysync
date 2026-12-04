@@ -15,13 +15,15 @@ Goal: phone uploads a new photo to the user's own Supabase project; the laptop p
 | Backend | Supabase Free: Postgres + private Storage + Auth + Realtime | — | publishable key only, RLS on `auth.uid()` |
 | CI | GitHub Actions on public repo; `v*` tag → APK + installer + SHA256SUMS | — | Keystore in secrets |
 
+**Pinning note — Compose BOM vs Kotlin.** The Compose BOM pins the Compose *library* artifacts only (`androidx.compose.*`, Material3); it deliberately does **not** contain the Compose compiler. Since Kotlin 2.0 the compiler lives in the Kotlin repository and is applied as the `org.jetbrains.kotlin.plugin.compose` Gradle plugin, whose version must equal the Kotlin version — so `2.5.0` here, referenced from the same `kotlin` version-catalog entry, never from the BOM line. There is no BOM↔Kotlin compatibility matrix to resolve: bumping Kotlin means bumping that plugin to the same version and nothing else, and the BOM can move independently (`2026.11.01`). Artifacts the BOM does not manage (`activity-compose`, `lifecycle-runtime-compose`, `androidx.work`, `androidx.room`, `androidx.camera`, `com.google.zxing:core`) always carry explicit versions. Source: <https://developer.android.com/develop/ui/compose/bom> ("Why isn't the Compose Compiler library included in the BOM?").
+
 Both platforms implement one `CloudStore` interface (`listPending`, `download`, `delete`, `usage`, `signIn`, `keepAlive`) so a second backend is additive.
 
 ## Phases and gates
 
 **Phase 0 — research and decisions (this gate).** `docs/PROVIDER_DECISION.md`, this plan, brief committed. *Exit: owner approves the six deviations and the stack.*
 
-**Phase 1 — backend and protocol.** `supabase/setup.sql` (idempotent: table, indexes, RLS, private bucket, storage policies, `schema_version`), `supabase/verify.sql`, `docs/PROTOCOL.md` (state machine, wire formats, error taxonomy, tombstone rule), shared test vectors, and a console harness (`tools/loopcheck`) that proves upload → list → download → verify → delete → purge against a real project and against local Supabase. *Exit: loop runs twice in a row with zero residue, and a killed process resumes.*
+**Phase 1 — backend and protocol.** `supabase/setup.sql` (idempotent: table, indexes, RLS, private bucket, storage policies, `schema_version`), `supabase/verify.sql`, `docs/PROTOCOL.md` (state machine, wire formats, error taxonomy, tombstone rule), shared test vectors in `shared/testvectors/`, and a console harness (`tools/loopcheck`) that proves upload → list → download → verify → delete → purge against a real project and against local Supabase. *Exit: loop runs twice in a row with zero residue, and a killed process resumes.*
 
 **Phase 2 — Windows app.** Tray app, single instance, per-user autostart, resumable `.part` downloads, atomic move, timestamp restore, re-hash, then delete; wizard steps 1–7 with live validation and the upload/download/delete round trip; Inno Setup script; update check against GitHub Releases. *Exit: a photo in the cloud lands byte-identical on disk and the object disappears; uninstall never touches the destination folder.*
 

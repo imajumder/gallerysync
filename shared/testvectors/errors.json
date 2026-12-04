@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "note": "Input is what a client actually observes: an HTTP status, a body, response headers, or a transport error. Output is the shared code and the retry decision. First match in the order listed in docs/PROTOCOL.md section 7 wins.",
+  "cases": [
+    {
+      "name": "dns-failure-may-be-a-paused-project",
+      "input": { "cause": "ENOTFOUND" },
+      "expected": { "code": "E_UNREACHABLE", "retryable": true, "action": "retry", "maybePaused": true }
+    },
+    {
+      "name": "socket-timeout",
+      "input": { "cause": "ETIMEDOUT" },
+      "expected": { "code": "E_UNREACHABLE", "retryable": true, "action": "retry", "maybePaused": true }
+    },
+    {
+      "name": "connection-refused",
+      "input": { "cause": "ECONNREFUSED" },
+      "expected": { "code": "E_UNREACHABLE", "retryable": true, "action": "retry", "maybePaused": true }
+    },
+    {
+      "name": "project-paused-540",
+      "input": { "status": 540, "body": "{\"message\":\"Project is paused\"}" },
+      "expected": { "code": "E_PROJECT_PAUSED", "retryable": true, "action": "resume-project", "maybePaused": true }
+    },
+    {
+      "name": "jwt-expired",
+      "input": { "status": 401, "body": "{\"message\":\"JWT expired\"}" },
+      "expected": { "code": "E_AUTH_EXPIRED", "retryable": true, "action": "refresh-then-retry", "maybePaused": false }
+    },
+    {
+      "name": "bad-credentials",
+      "input": { "status": 401, "body": "{\"message\":\"Invalid authentication credentials\"}" },
+      "expected": { "code": "E_AUTH_INVALID", "retryable": false, "action": "fail", "maybePaused": false }
+    },
+    {
+      "name": "missing-api-key",
+      "input": { "status": 401, "body": "{\"message\":\"No API key found in request\"}" },
+      "expected": { "code": "E_AUTH_MISSING", "retryable": false, "action": "fail", "maybePaused": false }
+    },
+    {
+      "name": "rls-denied",
+      "input": { "status": 403, "body": "{\"code\":\"42501\",\"message\":\"new row violates row-level security policy for table photos\"}" },
+      "expected": { "code": "E_FORBIDDEN", "retryable": false, "action": "fail", "maybePaused": false }
+    },
+    {
+      "name": "duplicate-key",
+      "input": { "status": 409, "body": "{\"code\":\"23505\",\"message\":\"duplicate key value violates unique constraint photos_owner_hash_key\"}" },
+      "expected": { "code": "E_CONFLICT", "retryable": false, "action": "duplicate", "maybePaused": false }
+    },
+    {
+      "name": "oversize-payload",
+      "input": { "status": 413, "body": "{\"statusCode\":\"413\",\"error\":\"Payload too large\",\"message\":\"The object exceeded the maximum allowed size\"}" },
+      "expected": { "code": "E_TOO_LARGE", "retryable": false, "action": "fail", "maybePaused": false }
+    },
+    {
+      "name": "storage-quota-exhausted",
+      "input": { "status": 413, "body": "{\"statusCode\":\"413\",\"error\":\"Payload too large\",\"message\":\"The storage limit exceeded\"}" },
+      "expected": { "code": "E_STORAGE_QUOTA", "retryable": false, "action": "fail", "maybePaused": false }
+    },
+    {
+      "name": "rate-limited",
+      "input": { "status": 429, "body": "", "headers": { "retry-after": "30" } },
+      "expected": { "code": "E_RATE_LIMITED", "retryable": true, "action": "retry", "maybePaused": false, "retryAfterMs": 30000 }
+    },
+    {
+      "name": "object-not-found",
+      "input": { "status": 404, "body": "{\"statusCode\":\"404\",\"error\":\"not_found\"}" },
+      "expected": { "code": "E_NOT_FOUND", "retryable": false, "action": "repair", "maybePaused": false }
+    },
+    {
+      "name": "illegal-transition",
+      "input": { "status": 400, "body": "{\"code\":\"22000\",\"message\":\"photos: illegal transition uploaded -> pending\"}" },
+      "expected": { "code": "E_STATE", "retryable": false, "action": "repair", "maybePaused": false }
+    },
+    {
+      "name": "schema-is-behind",
+      "input": { "status": 400, "body": "{\"code\":\"PGRST204\",\"message\":\"Could not find the object_key column of photos in the schema cache\"}" },
+      "expected": { "code": "E_SCHEMA", "retryable": false, "action": "migrate", "maybePaused": false }
+    },
+    {
+      "name": "server-error",
+      "input": { "status": 500, "body": "Internal Server Error" },
+      "expected": { "code": "E_SERVER", "retryable": true, "action": "retry", "maybePaused": false }
+    },
+    {
+      "name": "gateway-unavailable-honours-retry-after",
+      "input": { "status": 503, "body": "", "headers": { "retry-after": "120" } },
+      "expected": { "code": "E_SERVER", "retryable": true, "action": "retry", "maybePaused": false, "retryAfterMs": 120000 }
+    },
+    {
+      "name": "anything-else",
+      "input": { "status": 418, "body": "teapot" },
+      "expected": { "code": "E_UNKNOWN", "retryable": false, "action": "fail", "maybePaused": false }
+    }
+  ]
+}

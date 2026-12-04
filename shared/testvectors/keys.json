@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "note": "object_key is a pure function of owner + content hash + mime type. Invalid inputs must throw, never silently repair.",
+  "cases": [
+    {
+      "name": "jpeg",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498",
+      "mimeType": "image/jpeg",
+      "objectKey": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31/ef/ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498.jpg"
+    },
+    {
+      "name": "png",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+      "mimeType": "image/png",
+      "objectKey": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31/ad/ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7.png"
+    },
+    {
+      "name": "heic",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "bf18d1817da1db92bb78a0cd4c410dc76897a91233905d617ff9d9c310ac320e",
+      "mimeType": "image/heic",
+      "objectKey": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31/bf/bf18d1817da1db92bb78a0cd4c410dc76897a91233905d617ff9d9c310ac320e.heic"
+    },
+    {
+      "name": "webp",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+      "mimeType": "image/webp",
+      "objectKey": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31/58/5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03.webp"
+    },
+    {
+      "name": "uppercase-hash-is-rejected",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "EF3DBA5C3BDD36ACA927EA308698337EA2CAA98AF1C3DD94C3E6BAA53A1A1498",
+      "mimeType": "image/jpeg",
+      "expectedError": "E_BAD_HASH"
+    },
+    {
+      "name": "short-hash-is-rejected",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "ef3dba5c",
+      "mimeType": "image/jpeg",
+      "expectedError": "E_BAD_HASH"
+    },
+    {
+      "name": "gif-is-not-supported",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498",
+      "mimeType": "image/gif",
+      "expectedError": "E_UNSUPPORTED_MIME"
+    },
+    {
+      "name": "owner-must-be-a-uuid",
+      "ownerId": "not-a-uuid",
+      "contentHash": "ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498",
+      "mimeType": "image/jpeg",
+      "expectedError": "E_BAD_OWNER"
+    }
+  ]
+}

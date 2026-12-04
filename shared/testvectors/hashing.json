@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "algorithm": "sha256",
+  "encoding": "lowercase hex, 64 characters",
+  "note": "Hashes are of the exact bytes on disk. utf8 cases are hashed as UTF-8 without a BOM. bytesRepeat builds count copies of one byte value.",
+  "cases": [
+    {
+      "name": "empty",
+      "utf8": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "hello-newline",
+      "utf8": "hello\n",
+      "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"
+    },
+    {
+      "name": "quick-brown-fox",
+      "utf8": "The quick brown fox jumps over the lazy dog",
+      "sha256": "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592"
+    },
+    {
+      "name": "filename-as-bytes",
+      "utf8": "photo-2026-12-04.jpg",
+      "sha256": "bf18d1817da1db92bb78a0cd4c410dc76897a91233905d617ff9d9c310ac320e"
+    },
+    {
+      "name": "binary-00-ff-10-fe",
+      "bytesHex": "00ff10fe",
+      "sha256": "ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498"
+    },
+    {
+      "name": "zeros-4096",
+      "bytesRepeat": { "byte": 0, "count": 4096 },
+      "sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7"
+    }
+  ]
+}
