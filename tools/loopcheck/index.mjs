@@ -18,6 +18,7 @@ import { objectKey, sanitizeFilename, sha256Hex, MAX_UPLOAD_BYTES } from './lib/
 import { Journal, readJson, writeJsonAtomic, writeFileAtomic, sha256File } from './lib/journal.mjs';
 import { createSimStore } from './lib/store-sim.mjs';
 import { createSupabaseStore } from './lib/store-supabase.mjs';
+import { preflightEnv, preflightBackend } from './lib/preflight.mjs';
 import { StoreError } from './lib/errors.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -403,8 +404,14 @@ function reportCycle(cycle, { plan, stats, problems, outbox }) {
   }
 }
 
+// A StoreError already opens with its own code and status, so do not repeat it:
+// "E_SCHEMA (HTTP 404): …", not "E_SCHEMA: E_SCHEMA (HTTP 404): …".
 function describe(err) {
-  return `${err.code ?? err.name ?? 'Error'}: ${err.message}`;
+  const message = String(err?.message ?? '');
+  if (!err?.code) return `${err?.name ?? 'Error'}: ${message}`;
+  const coded = `${err.code}${err.status ? ` (HTTP ${err.status})` : ''}`;
+  if (message === coded || message.startsWith(`${coded}: `)) return message;
+  return `${err.code}: ${message}`;
 }
 
 const lastLine = (text) =>
@@ -424,20 +431,12 @@ async function openStore(target, { baseDir }) {
     return store;
   }
 
-  const env = process.env;
-  const isLocal = target === 'local';
-  const url = isLocal ? env.SUPABASE_URL ?? 'http://127.0.0.1:54321' : env.SUPABASE_URL;
-  const apiKey = isLocal
-    ? env.SUPABASE_PUBLISHABLE_KEY ?? env.SUPABASE_LOCAL_ANON_KEY ?? env.SUPABASE_ANON_KEY
-    : env.SUPABASE_PUBLISHABLE_KEY ?? env.SUPABASE_ANON_KEY;
-
-  const store = createSupabaseStore({
-    url,
-    apiKey,
-    email: env.SUPABASE_EMAIL,
-    password: env.SUPABASE_PASSWORD,
-  });
+  // Setup problems stop here, before the first photo: a placeholder .env value
+  // is E_CONFIG, a project without the schema is E_SCHEMA (docs/PROTOCOL.md §7).
+  const creds = preflightEnv({ target, env: process.env });
+  const store = createSupabaseStore(creds);
   await store.signIn();
+  await preflightBackend(store, { url: creds.url });
   return store;
 }
 

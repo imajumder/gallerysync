@@ -4,6 +4,22 @@
 --  The last row is a summary: "ALL CHECKS PASSED" with the failure count.
 -- ============================================================================
 
+-- Fail with a readable message instead of 42P01 when setup.sql was never applied
+-- or was rolled back. Without this, a missing table breaks the whole check list
+-- at check 2 and the real cause (nothing ran) stays hidden.
+do $guard$
+begin
+  if to_regclass('public.photos') is null then
+    raise exception 'public.photos is missing: supabase/setup.sql has not been applied to this project'
+      using hint = 'SQL Editor -> New query -> paste ALL of setup.sql -> Run. It is one transaction: a single error anywhere (often a storage policy near the end) rolls back every table, so check the result reads "Success. No rows returned".';
+  end if;
+  if to_regclass('public.schema_version') is null then
+    raise exception 'public.schema_version is missing: setup.sql did not commit'
+      using hint = 'Re-run all of supabase/setup.sql and read the error, if any.';
+  end if;
+end
+$guard$;
+
 with checks as (
   select 1 as ord, 'photos table exists' as check_name,
          exists (select 1
