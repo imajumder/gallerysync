@@ -7,11 +7,21 @@ Checked **2026-12-04** against the providers' own pricing and docs pages. Re-ver
 | Option | Verdict | Why |
 | --- | --- | --- |
 | Supabase Free | **Chosen (unchanged)** | No card, Postgres + private Storage + Auth + Realtime, limits still workable for a buffer that empties. |
-| Firebase Cloud Storage | Excluded (unchanged) | Blaze plan + billing method required. |
-| Backblaze B2 | Not default (unchanged) | Free download allowance is 3× average stored bytes; this app keeps storage near zero, so the allowance collapses. |
-| Cloudflare R2 | Not v1 | Card requirement at sign-up still inconsistent across sources; only relevant if we later add a second `CloudStore`. |
+| Firebase Cloud Storage | **Excluded (re-confirmed)** | Since February 2026 Cloud Storage requires the Blaze plan, i.e. a Cloud Billing account with a payment method; Spark buckets return 402/403. |
+| Backblaze B2 | **Not default (re-confirmed)** | 10 GB always free and card-free sign-up, but free egress is only 3× *average stored* bytes (byte-hours). A buffer that empties has almost no allowance, so real download volume is billed at $0.01/GB. |
+| Cloudflare R2 | **Excluded for v1 (was "optional")** | 10 GB-month and free egress, but enabling R2 requires an R2 subscription checkout with a payment method on file, even inside the free allowance. Fails requirement 1. |
 
-Nothing found in Phase 0 contradicts the brief's backend choice. Four *implementation* facts changed (keys, pause activity, egress accounting, .NET version) — see "Deviations" at the end.
+Nothing found in Phase 0 contradicts the brief's backend choice. Six *implementation* facts changed (keys, pause interval, egress accounting, .NET version, Android API level, installer version) — see "Deviations" at the end.
+
+## Other providers (re-checked 2026-12-04)
+
+**Firebase Cloud Storage — excluded.** Firebase's own FAQ (page updated 2026-12-03) states Cloud Storage for Firebase "now requires projects to be on the pay-as-you-go Blaze pricing plan", including default buckets, and that Spark projects get `402`/`403` on bucket calls; no-cost usage exists *inside* Blaze, but Blaze needs a Cloud Billing account with a payment method. <https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024>
+
+**Backblaze B2 — still not the default.** First 10 GB of storage always free, no card at sign-up ("No credit card required" on the sign-up page), first 2,500 Class D calls/day free, and egress free up to **3× average monthly stored data**, calculated on byte-hours, then $0.01/GB. Because this app's whole design keeps the bucket near empty, the multiplier yields a near-zero monthly allowance — the exact failure mode the brief predicted. <https://www.backblaze.com/cloud-storage/pricing>, <https://www.backblaze.com/pricing.md>
+
+**Cloudflare R2 — now positively excluded for v1.** 10 GB-month storage, 1 M Class A / 10 M Class B ops, egress free on every plan. But R2 must be enabled through a dashboard checkout whose billing profile needs a valid payment method (card, PayPal or wallet), and Cloudflare's community reports the dialog cannot be bypassed. That is a card requirement in practice, which requirement 1 forbids, so R2 does **not** become the "optional second backend" until that changes or a card-free alternative appears. <https://developers.cloudflare.com/r2/pricing>, <https://developers.cloudflare.com/billing/understand/billing-policy/>, <https://community.cloudflare.com/t/why-using-r2-free-tier-involves-giving-card-info/945179>
+
+Net result: **no card-free object-storage alternative to Supabase is available today**, which strengthens rather than weakens the original choice — but it also means the `CloudStore` abstraction cannot be exercised against a second real backend in v1.
 
 ## Supabase Free — verified limits
 
