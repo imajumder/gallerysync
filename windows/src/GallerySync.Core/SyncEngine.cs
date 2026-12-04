@@ -1,0 +1,194 @@
+namespace GallerySync.Core;
+
+public sealed class SyncReport
+{
+    public int Downloaded { get; set; }
+    public int Verified { get; set; }
+    public int Reused { get; set; }
+    public int Purged { get; set; }
+    public long BytesDownloaded { get; set; }
+    public List<string> Problems { get; } = [];
+    public bool Ok => Problems.Count == 0;
+
+    public string Summary =>
+        $"{Downloaded} downloaded, {Verified} verified, {Reused} already on disk, "
+        + $"{Purged} purged, {BytesDownloaded / (1024.0 * 1024.0):F1} MiB";
+}
+
+/// <summary>
+/// The consumer half of docs/PROTOCOL.md, in the order the invariants require:
+/// download → hash → write → re-hash the file on disk → mark downloaded → delete the object → purge.
+/// There is no resume path: every step is idempotent and the rows describe what is left to do.
+/// </summary>
+public sealed class SyncEngine(ICloudStore store, string destinationRoot, Action<string> log)
+{
+    private const int MaxPasses = 4;
+    private const int PageSize = 20;
+
+    public async Task<SyncReport> RunOnceAsync(CancellationToken cancellationToken = default)
+    {
+        var report = new SyncReport();
+        Directory.CreateDirectory(destinationRoot);
+
+        for (var pass = 0; pass < MaxPasses; pass++)
+        {
+            // Repair first: a `downloaded` row whose object survived a crash is the case where
+            // deleting without checking would lose the photo on the other side.
+            var rows = new List<PhotoRow>();
+            rows.AddRange(await store.ListByStateAsync("downloaded", PageSize, cancellationToken).ConfigureAwait(false));
+            rows.AddRange(await store.ListByStateAsync("uploaded", PageSize, cancellationToken).ConfigureAwait(false));
+
+            if (rows.Count == 0) return report;
+
+            foreach (var row in rows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await CompleteAsync(row, report, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var remaining = (await store.ListByStateAsync("downloaded", PageSize, cancellationToken).ConfigureAwait(false)).Count
+                        + (await store.ListByStateAsync("uploaded", PageSize, cancellationToken).ConfigureAwait(false)).Count;
+        if (remaining > 0)
+        {
+            report.Problems.Add($"{remaining} row(s) still in flight after {MaxPasses} passes");
+        }
+        return report;
+    }
+
+    private async Task CompleteAsync(PhotoRow row, SyncReport report, CancellationToken cancellationToken)
+    {
+        var folder = Protocol.DestinationFolder(destinationRoot, row.WhenUtc);
+        Directory.CreateDirectory(folder);
+
+        var name = Protocol.SanitizeFilename(row.OriginalFilename, row.ContentHash, row.MimeType);
+        var target = ResolveTarget(folder, name, row.ContentHash);
+
+        var onDisk = File.Exists(target) && Protocol.Sha256HexOfFile(target) == row.ContentHash;
+        if (onDisk)
+        {
+            report.Reused++;
+        }
+        else
+        {
+            await DownloadAndWriteAsync(row, target, report, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (row.State == "uploaded")
+        {
+            // Only now, with the bytes durable and re-hashed, may the row claim `downloaded` (I2).
+            var marked = await store.MarkStateAsync(row.Id, "uploaded", "downloaded", null, cancellationToken)
+                .ConfigureAwait(false);
+            if (marked is null)
+            {
+                var current = await store.GetRowAsync(row.Id, cancellationToken).ConfigureAwait(false);
+                if (current is null || current.State != "downloaded") return;
+                row = current;
+            }
+            else
+            {
+                row = marked;
+            }
+            report.Verified++;
+        }
+
+        if (row.State != "downloaded") return;
+
+        var (exists, _) = await store.HeadObjectAsync(row.ObjectKey, cancellationToken).ConfigureAwait(false);
+        if (exists)
+        {
+            await store.DeleteObjectAsync(row.ObjectKey, cancellationToken).ConfigureAwait(false);
+            log($"deleted the cloud copy of {Path.GetFileName(target)}");
+        }
+
+        var purged = await store.MarkStateAsync(row.Id, "downloaded", "purged", "synced", cancellationToken)
+            .ConfigureAwait(false);
+        if (purged is null)
+        {
+            log($"{Path.GetFileName(target)} was already purged by another process");
+        }
+        report.Purged++;
+        log($"synced {Path.GetFileName(target)}");
+    }
+
+    private async Task DownloadAndWriteAsync(PhotoRow row, string target, SyncReport report, CancellationToken cancellationToken)
+    {
+        var part = target + ".part";
+
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                await using var source = await store.DownloadAsync(row.ObjectKey, cancellationToken).ConfigureAwait(false);
+                var sink = HashingFileStream.Create(part);
+                try
+                {
+                    await source.CopyToAsync(sink, 81920, cancellationToken).ConfigureAwait(false);
+                    var digest = sink.FinishAndDigest();
+                    var size = new FileInfo(part).Length;
+
+                    if (digest != row.ContentHash)
+                    {
+                        throw new StoreException(
+                            new ErrorInfo(ErrorCodes.HashMismatch, false, "fail"),
+                            $"{row.ObjectKey} hashed {digest}, expected {row.ContentHash}");
+                    }
+
+                    // Same folder, same volume: the rename is atomic, so no reader ever sees a
+                    // half-written photo, and the hash above covers exactly the bytes in the file.
+                    File.Move(part, target, overwrite: false);
+                    ApplyTimestamps(target, row.WhenUtc);
+
+                    report.BytesDownloaded += size;
+                    report.Downloaded++;
+                    return;
+                }
+                finally
+                {
+                    await sink.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            catch (StoreException exception) when (exception.Code == ErrorCodes.HashMismatch && attempt == 1)
+            {
+                // §5.5: delete the .part, retry once, then leave the row uploaded and surface it.
+                if (File.Exists(part)) File.Delete(part);
+                log($"hash mismatch reading {row.ObjectKey}; retrying once");
+            }
+            catch
+            {
+                if (File.Exists(part)) File.Delete(part);
+                throw;
+            }
+        }
+
+        throw new StoreException(
+            new ErrorInfo(ErrorCodes.HashMismatch, false, "fail"),
+            $"{row.ObjectKey} did not match after a retry; the row stays uploaded");
+    }
+
+    /// <summary>
+    /// {name}.ext if free, {name} (2).ext if occupied by different bytes, and the existing file
+    /// when it already holds this photo. Existing files are never overwritten (§8).
+    /// </summary>
+    private static string ResolveTarget(string folder, string name, string contentHash)
+    {
+        var extension = Path.GetExtension(name);
+        var stem = Path.GetFileNameWithoutExtension(name);
+
+        for (var attempt = 1; attempt <= 50; attempt++)
+        {
+            var candidate = Path.Combine(folder, attempt == 1 ? name : $"{stem} ({attempt}){extension}");
+            if (!File.Exists(candidate)) return candidate;
+            if (Protocol.Sha256HexOfFile(candidate) == contentHash) return candidate;
+        }
+
+        throw new ProtocolException("E_LOCAL_NAME_COLLISION", name);
+    }
+
+    private static void ApplyTimestamps(string path, DateTimeOffset when)
+    {
+        var utc = when.UtcDateTime;
+        File.SetLastWriteTimeUtc(path, utc);
+        File.SetCreationTimeUtc(path, utc);
+    }
+}
