@@ -50,8 +50,8 @@ Name: "autostart"; Description: "Start GallerySync when I sign in"; GroupDescrip
 [Registry]
 ; The app writes and removes the same value from its own checkbox; uninsdeletevalue makes an
 ; uninstall clean it up too. Nothing here is a secret.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; \
-    ValueName: "GallerySync"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: autostart
+; One entry per line: Inno reads every line as a new entry, so a wrapped line is a syntax error.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "GallerySync"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Files]
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

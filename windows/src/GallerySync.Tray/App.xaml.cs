@@ -11,6 +11,7 @@ public partial class App : System.Windows.Application
     private const string ShowEventName = @"Local\GallerySync.Tray.ShowWindow";
 
     private Mutex? _instanceMutex;
+    private bool _ownsInstance;
     private EventWaitHandle? _showEvent;
     private Thread? _showThread;
     private PowerModeChangedEventHandler? _powerHandler;
@@ -25,13 +26,16 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         // One tray icon per session: the second launch just raises the first one's window.
-        _instanceMutex = new Mutex(initiallyOwned: true, MutexName, out var isFirstInstance);
-        if (!isFirstInstance)
+        // WaitOne(0), not the create-with-owned flag: if the previous copy died without releasing
+        // the mutex, a create-based check would refuse to start forever.
+        _instanceMutex = new Mutex(initiallyOwned: false, MutexName, out _);
+        if (!TryAcquire(_instanceMutex))
         {
             SignalRunningInstance();
             Shutdown();
             return;
         }
+        _ownsInstance = true;
 
         StartActivationListener();
 
@@ -55,6 +59,19 @@ public partial class App : System.Windows.Application
         SystemEvents.PowerModeChanged += _powerHandler;
     }
 
+    private static bool TryAcquire(Mutex mutex)
+    {
+        try
+        {
+            return mutex.WaitOne(0);
+        }
+        catch (AbandonedMutexException)
+        {
+            // The previous copy crashed; the handle now belongs to this process.
+            return true;
+        }
+    }
+
     private static void SignalRunningInstance()
     {
         try
@@ -73,9 +90,19 @@ public partial class App : System.Windows.Application
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         _showThread = new Thread(() =>
         {
-            while (!_exiting && _showEvent.WaitOne())
+            while (!_exiting)
             {
-                Dispatcher.BeginInvoke(new Action(ShowWindow));
+                if (!_showEvent.WaitOne() || _exiting) break;
+
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(ShowWindow));
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or TaskCanceledException)
+                {
+                    // The dispatcher is shutting down: nobody is left to show the window to.
+                    break;
+                }
             }
         })
         {
@@ -136,7 +163,9 @@ public partial class App : System.Windows.Application
         _showEvent?.Set();
         _tray?.Dispose();
 
-        _instanceMutex?.ReleaseMutex();
+        // Only the process that won the mutex owns it; releasing it from the second launch would
+        // throw and take the exit path down with it.
+        if (_ownsInstance) _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
         _showEvent?.Dispose();
 

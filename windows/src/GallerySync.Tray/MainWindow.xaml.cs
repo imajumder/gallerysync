@@ -50,9 +50,9 @@ public partial class MainWindow : System.Windows.Window
         Log($"Autostart: {(Autostart.IsEnabled() ? "on" : "off")} — {Autostart.ExecutablePath}");
     }
 
-    /// <summary>Current interval for the scheduler; follows the saved settings.</summary>
-    public TimeSpan PollInterval => _settings?.PollInterval
-                                    ?? TimeSpan.FromSeconds(Intervals[PollBox.SelectedIndex].Seconds);
+    /// <summary>Current interval for the scheduler: whatever the box shows, saved or not.</summary>
+    public TimeSpan PollInterval =>
+        TimeSpan.FromSeconds(Intervals[Math.Clamp(PollBox.SelectedIndex, 0, Intervals.Length - 1)].Seconds);
 
     public void LogLine(string message) => Log(message);
 
@@ -177,6 +177,7 @@ public partial class MainWindow : System.Windows.Window
             // The password was proven to work, so remember it for the tray and the next start.
             _settingsStore.Save(candidate);
             _settings = candidate;
+            Autostart.SetEnabled(candidate.Autostart);
 
             return new SyncOutcome(true, report.Ok, $"synced {DateTime.Now:HH:mm}", !report.Ok, false);
         }
