@@ -49,4 +49,16 @@ public class PairingPayloadTests
     [InlineData("not a qr")]
     [InlineData("{\"v\":")]
     public void Refuses_junk(string text) => Assert.Null(PairingPayload.Parse(text));
+
+    [Fact]
+    public void The_qr_is_a_png_and_depends_on_the_payload()
+    {
+        var first = PairingQr.Png(Payload);
+        var second = PairingQr.Png(Payload with { Email = "other@example.com" });
+
+        // PNG signature, and a real image rather than an empty buffer.
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, first.Take(8));
+        Assert.True(first.Length > 100);
+        Assert.NotEqual(first, second);
+    }
 }

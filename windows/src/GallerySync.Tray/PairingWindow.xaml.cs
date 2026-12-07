@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using GallerySync.Core;
-using QRCoder;
 
 namespace GallerySync.Tray;
 
@@ -17,10 +16,7 @@ public partial class PairingWindow : Window
         InitializeComponent();
 
         var payload = PairingPayload.FromSettings(settings);
-
-        using var generator = new QRCodeGenerator();
-        using var data = generator.CreateQrCode(payload.ToJson(), QRCodeGenerator.ECCLevel.Q);
-        var png = new PngByteQRCode(data).GetGraphic(pixelsPerModule: 10);
+        var png = PairingQr.Png(payload);
 
         var image = new BitmapImage();
         using (var stream = new MemoryStream(png))
