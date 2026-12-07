@@ -1,0 +1,35 @@
+package com.galleriesync.data
+
+import android.content.Context
+
+/**
+ * How far the scanner has got, as `(date_added, id)`. Persisted so a process
+ * death cannot skip a photo or rescan the library from the beginning.
+ */
+data class Watermark(val dateAddedSeconds: Long = 0, val id: Long = 0)
+
+class WatermarkStore(context: Context) {
+
+    private val prefs = context.applicationContext.getSharedPreferences("gallery-sync", Context.MODE_PRIVATE)
+
+    fun get() = Watermark(
+        dateAddedSeconds = prefs.getLong(KEY_DATE, 0),
+        id = prefs.getLong(KEY_ID, 0),
+    )
+
+    fun set(watermark: Watermark) {
+        prefs.edit()
+            .putLong(KEY_DATE, watermark.dateAddedSeconds)
+            .putLong(KEY_ID, watermark.id)
+            .apply()
+    }
+
+    fun clear() {
+        prefs.edit().remove(KEY_DATE).remove(KEY_ID).apply()
+    }
+
+    private companion object {
+        const val KEY_DATE = "watermark.date_added"
+        const val KEY_ID = "watermark.id"
+    }
+}

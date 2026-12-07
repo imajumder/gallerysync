@@ -1,0 +1,25 @@
+package com.galleriesync.data
+
+import android.content.Context
+
+/**
+ * Which setup steps the user has already seen. The battery step is the only
+ * one that is a judgement call rather than a permission: the user may decide to
+ * keep optimisations on, and the status screen keeps reminding them.
+ */
+class SetupStore(context: Context) {
+
+    private val prefs = context.applicationContext.getSharedPreferences("gallery-sync", Context.MODE_PRIVATE)
+
+    var batteryAcknowledged: Boolean
+        get() = prefs.getBoolean(KEY_BATTERY, false)
+        set(value) = prefs.edit().putBoolean(KEY_BATTERY, value).apply()
+
+    fun reset() {
+        prefs.edit().remove(KEY_BATTERY).apply()
+    }
+
+    private companion object {
+        const val KEY_BATTERY = "setup.battery_acknowledged"
+    }
+}
