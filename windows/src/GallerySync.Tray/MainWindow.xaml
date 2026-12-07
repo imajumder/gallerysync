@@ -67,6 +67,8 @@
                  TextWrapping="NoWrap" />
 
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="Pairing QR…" Padding="16,7" Margin="0,0,8,0" Click="Pairing_Click"
+                    ToolTip="Show the QR the phone scans to fill in the URL, key and email" />
             <Button x:Name="SaveButton" Content="Save and sign in" Padding="16,7" Margin="0,0,8,0" Click="Save_Click" />
             <Button x:Name="SyncButton" Content="Sync now" Padding="16,7" Click="Sync_Click" />
         </StackPanel>

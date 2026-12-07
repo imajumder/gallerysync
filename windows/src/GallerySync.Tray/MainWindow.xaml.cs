@@ -152,6 +152,12 @@ public partial class MainWindow : System.Windows.Window
 
     private void Sync_Click(object sender, RoutedEventArgs e) => _ = SyncNowAsync();
 
+    private void Pairing_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryRead(out var candidate)) return;
+        new PairingWindow(candidate) { Owner = this }.ShowDialog();
+    }
+
     internal async Task<SyncOutcome> SyncNowAsync()
     {
         if (_running is not null) return SyncOutcome.Skipped("syncing");

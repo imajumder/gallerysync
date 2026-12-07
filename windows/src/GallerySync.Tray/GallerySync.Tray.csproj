@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GallerySync.Core\GallerySync.Core.csproj" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
 
   <ItemGroup>
