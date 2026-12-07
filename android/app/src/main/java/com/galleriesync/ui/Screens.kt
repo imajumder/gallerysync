@@ -347,6 +347,7 @@ fun StatusScreen(
     val scope = rememberCoroutineScope()
 
     var counts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var failedRows by remember { mutableIntStateOf(0) }
     var last by remember { mutableStateOf(app.runLog.last()) }
     var usage by remember { mutableIntStateOf(app.setup.lastUsageBytes.toInt()) }
     var requestedAt by remember { mutableStateOf(0L) }
@@ -359,6 +360,7 @@ fun StatusScreen(
     LaunchedEffect(Unit) {
         while (true) {
             counts = app.queue.counts()
+            failedRows = app.queue.failedCount()
             last = app.runLog.last()
             usage = app.setup.lastUsageBytes.toInt()
             delay(2_000)
@@ -378,6 +380,7 @@ fun StatusScreen(
                 CountRow("Uploaded, waiting for the laptop", count(QueueStage.UPLOADED))
                 CountRow("Synced (laptop has them)", count(QueueStage.SYNCED))
                 CountRow("Skipped", count(QueueStage.SKIPPED))
+                CountRow("Failed (will be retried)", failedRows)
                 CountRow("Cloud buffer used", 0, detail = formatBytes(usage.toLong().coerceAtLeast(0)))
             }
         }

@@ -120,6 +120,10 @@ interface QueueDao {
 
     @Query("SELECT state, COUNT(*) AS total FROM queue_photos GROUP BY state")
     suspend fun counts(): List<StateCount>
+
+    /** Rows that were attempted and refused, so the status screen can say how many are stuck. */
+    @Query("SELECT COUNT(*) FROM queue_photos WHERE last_error IS NOT NULL AND state = 'pending'")
+    suspend fun failedCount(): Int
 }
 
 @Database(entities = [QueueEntity::class], version = 1, exportSchema = false)
@@ -189,4 +193,6 @@ class RoomQueueStore(private val dao: QueueDao) : QueueStore {
     }
 
     override suspend fun counts(): Map<String, Int> = dao.counts().associate { it.state to it.total }
+
+    override suspend fun failedCount(): Int = dao.failedCount()
 }

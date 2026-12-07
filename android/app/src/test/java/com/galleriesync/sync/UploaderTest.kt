@@ -304,6 +304,9 @@ class UploaderTest {
         }
 
         override suspend fun counts(): Map<String, Int> = rows.values.groupingBy { it.state }.eachCount()
+
+        override suspend fun failedCount(): Int =
+            rows.values.count { it.lastError != null && it.state == QueueStage.PENDING }
     }
 
     private class ScriptedTransport : PhotoTransport {

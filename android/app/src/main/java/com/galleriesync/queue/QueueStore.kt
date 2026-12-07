@@ -96,4 +96,7 @@ interface QueueStore {
     suspend fun pruneTerminalBefore(cutoffMs: Long)
 
     suspend fun counts(): Map<String, Int>
+
+    /** Rows that were attempted and refused; they stay pending so a later run can retry. */
+    suspend fun failedCount(): Int
 }
