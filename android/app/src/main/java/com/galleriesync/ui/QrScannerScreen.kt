@@ -129,54 +129,79 @@ private fun CameraPreview(activity: ComponentActivity, onResult: (String) -> Uni
     }
 }
 
-private class QrAnalyzer(private val onDecoded: (String) -> Unit) : ImageAnalysis.Analyzer {
+/**
+ * The decode half of the scanner, kept separate from the camera so it can be
+ * tested on the JVM: a generated QR goes in as a luma frame and must come back
+ * as the same text.
+ */
+internal object QrDecoding {
 
     private val reader = MultiFormatReader().apply {
         setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
     }
 
+    /** Null when this frame holds no readable QR. */
+    @Synchronized
+    fun decode(luminance: ByteArray, width: Int, height: Int): String? = try {
+        val source = PlanarYUVLuminanceSource(luminance, width, height, 0, 0, width, height, false)
+        reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
+    } catch (exception: ReaderException) {
+        // No QR in this frame; the next one is 33 ms away.
+        null
+    } finally {
+        reader.reset()
+    }
+
+    /**
+     * The luma plane, compacted to `width × height` bytes. Rows can be padded
+     * (rowStride) and pixels interleaved (pixelStride), so neither can be
+     * blitted straight through.
+     */
+    fun luminance(
+        buffer: java.nio.ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        val out = ByteArray(width * height)
+        val row = ByteArray(rowStride)
+        var written = 0
+
+        for (y in 0 until height) {
+            val available = minOf(rowStride, buffer.remaining())
+            if (available <= 0) break
+            buffer.get(row, 0, available)
+
+            var index = 0
+            for (x in 0 until width) {
+                if (index >= available) break
+                out[written++] = row[index]
+                index += pixelStride
+            }
+        }
+
+        return out
+    }
+}
+
+private class QrAnalyzer(private val onDecoded: (String) -> Unit) : ImageAnalysis.Analyzer {
+
     override fun analyze(image: ImageProxy) {
         try {
-            val data = image.luminance()
-            val source = PlanarYUVLuminanceSource(data, image.width, image.height, 0, 0, image.width, image.height, false)
-            onDecoded(reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text)
-        } catch (exception: ReaderException) {
-            // No QR in this frame; the next one is 33 ms away.
+            val plane = image.planes[0]
+            val data = QrDecoding.luminance(
+                plane.buffer,
+                plane.rowStride,
+                plane.pixelStride,
+                image.width,
+                image.height,
+            )
+            QrDecoding.decode(data, image.width, image.height)?.let(onDecoded)
         } catch (exception: Exception) {
             // A malformed frame is not worth crashing the scanner over.
         } finally {
             image.close()
         }
     }
-}
-
-/**
- * The luma plane, compacted to `width × height` bytes. Rows can be padded
- * (rowStride) and pixels interleaved (pixelStride), so neither can be blitted
- * straight through.
- */
-private fun ImageProxy.luminance(): ByteArray {
-    val plane = planes[0]
-    val buffer = plane.buffer
-    val rowStride = plane.rowStride
-    val pixelStride = plane.pixelStride
-
-    val out = ByteArray(width * height)
-    val row = ByteArray(rowStride)
-    var written = 0
-
-    for (y in 0 until height) {
-        val available = minOf(rowStride, buffer.remaining())
-        if (available <= 0) break
-        buffer.get(row, 0, available)
-
-        var index = 0
-        for (x in 0 until width) {
-            if (index >= available) break
-            out[written++] = row[index]
-            index += pixelStride
-        }
-    }
-
-    return out
 }

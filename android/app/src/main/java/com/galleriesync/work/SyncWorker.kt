@@ -150,22 +150,23 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         // synced is the normal way it fills. Warn at 70 %, stop uploading at
         // 90 % so the space is left for what is already queued to drain.
         val usage = usagePhase(api, session, app)
-        val quotaPaused = usage != null && usage >= QUOTA_PAUSE_BYTES
+        val quota = usage?.let(Quota::levelFor) ?: Quota.Level.OK
+        val quotaPaused = quota == Quota.Level.PAUSE
         if (quotaPaused) {
             code = code ?: ErrorCodes.STORAGE_QUOTA
             Notifications.show(
                 applicationContext,
                 Notifications.ID_QUOTA_PAUSED,
                 "Cloud buffer almost full",
-                "${percent(usage!!)} of the free 1 GB is used and uploads are paused. " +
+                "${Quota.percent(usage!!)}% of the free 1 GB is used and uploads are paused. " +
                     "Open GallerySync on the laptop so it can download and clear them.",
             )
-        } else if (usage != null && usage >= QUOTA_WARN_BYTES) {
+        } else if (quota == Quota.Level.WARN) {
             Notifications.show(
                 applicationContext,
                 Notifications.ID_QUOTA_WARNING,
                 "Cloud buffer is filling up",
-                "${percent(usage)} of the free 1 GB is used. The laptop has not synced in a while.",
+                "${Quota.percent(usage!!)}% of the free 1 GB is used. The laptop has not synced in a while.",
             )
         }
 
@@ -343,8 +344,6 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         app.queue.pruneTerminalBefore(System.currentTimeMillis() - TERMINAL_RETENTION_MS)
     }
 
-    private fun percent(bytes: Long): String = "${bytes * 100 / QUOTA_BYTES}%"
-
     /** §5.10: one tiny query per 12 hours is enough to keep a Free project awake. */
     private suspend fun keepAliveIfDue(api: SupabaseApi, session: AuthSession, app: GallerySyncApp) {
         val now = System.currentTimeMillis()
@@ -406,11 +405,6 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         const val RECONCILE_LIMIT = 100
         const val KEEP_ALIVE_INTERVAL_MS = 12 * 60 * 60 * 1000L
         const val TERMINAL_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
-
-        /** Supabase Free: 1 GB of file storage. */
-        const val QUOTA_BYTES = 1024L * 1024 * 1024
-        const val QUOTA_WARN_BYTES = QUOTA_BYTES * 70 / 100
-        const val QUOTA_PAUSE_BYTES = QUOTA_BYTES * 90 / 100
 
         val AUTH_CODES =
             setOf(ErrorCodes.AUTH_EXPIRED, ErrorCodes.AUTH_INVALID, ErrorCodes.AUTH_MISSING)
