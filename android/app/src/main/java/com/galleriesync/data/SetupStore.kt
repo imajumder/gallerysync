@@ -20,6 +20,15 @@ class SetupStore(context: Context) {
         get() = prefs.getLong(KEY_KEEP_ALIVE, 0)
         set(value) = prefs.edit().putLong(KEY_KEEP_ALIVE, value).apply()
 
+    /** Bytes the bucket held at the last check; -1 means it has never been read. */
+    var lastUsageBytes: Long
+        get() = prefs.getLong(KEY_USAGE, -1)
+        set(value) = prefs.edit().putLong(KEY_USAGE, value).apply()
+
+    var lastUsageAtMs: Long
+        get() = prefs.getLong(KEY_USAGE_AT, 0)
+        set(value) = prefs.edit().putLong(KEY_USAGE_AT, value).apply()
+
     fun reset() {
         prefs.edit().remove(KEY_BATTERY).apply()
     }
@@ -27,5 +36,7 @@ class SetupStore(context: Context) {
     private companion object {
         const val KEY_BATTERY = "setup.battery_acknowledged"
         const val KEY_KEEP_ALIVE = "setup.last_keep_alive"
+        const val KEY_USAGE = "setup.last_usage_bytes"
+        const val KEY_USAGE_AT = "setup.last_usage_at"
     }
 }

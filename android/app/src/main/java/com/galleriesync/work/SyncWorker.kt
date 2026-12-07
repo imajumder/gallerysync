@@ -1,6 +1,7 @@
 package com.galleriesync.work
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.galleriesync.GallerySyncApp
@@ -18,6 +19,7 @@ import com.galleriesync.media.AccessLevel
 import com.galleriesync.media.MediaItem
 import com.galleriesync.media.MediaScanner
 import com.galleriesync.media.MediaStoreSource
+import com.galleriesync.notify.Notifications
 import com.galleriesync.queue.QueueStage
 import com.galleriesync.queue.QueuedPhoto
 import com.galleriesync.sync.SessionProvider
@@ -59,11 +61,17 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
     private data class CaptureStats(val skipped: Int = 0)
 
     override suspend fun doWork(): Result {
-        val app = applicationContext as? GallerySyncApp ?: return Result.failure()
-        val settings = app.credentials.load() ?: return Result.success()
+        val app = applicationContext as? GallerySyncApp
+            ?: return Result.failure().also { Log.w(TAG, "not running inside GallerySyncApp") }
+        val settings = app.credentials.load()
+            ?: return Result.success().also { Log.i(TAG, "no project configured; nothing to do") }
 
         val source = MediaStoreSource(applicationContext)
-        if (source.accessLevel() == AccessLevel.NONE) return Result.success()
+        val access = source.accessLevel()
+        if (access == AccessLevel.NONE) {
+            return Result.success().also { Log.i(TAG, "no photo access; nothing to do") }
+        }
+        Log.i(TAG, "run starting (photo access: $access)")
 
         val api = SupabaseApi(settings.projectUrl, settings.publishableKey)
         val outcome = try {
@@ -88,6 +96,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 retried = outcome.retried,
             ),
         )
+        Log.i(TAG, "run finished: ${outcome.result} ${outcome.uploaded} uploaded, ${outcome.failed} failed, code=${outcome.code}")
         return outcome.result
     }
 
@@ -137,11 +146,42 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
 
         keepAliveIfDue(api, session, app)
 
-        val uploads = Uploader(
-            transport = SupabasePhotoTransport(api),
-            queue = app.queue,
-            openStream = ::openStream,
-        ).run(session)
+        // The quota guard: the bucket is a buffer, and a laptop that has not
+        // synced is the normal way it fills. Warn at 70 %, stop uploading at
+        // 90 % so the space is left for what is already queued to drain.
+        val usage = usagePhase(api, session, app)
+        val quotaPaused = usage != null && usage >= QUOTA_PAUSE_BYTES
+        if (quotaPaused) {
+            code = code ?: ErrorCodes.STORAGE_QUOTA
+            Notifications.show(
+                applicationContext,
+                Notifications.ID_QUOTA_PAUSED,
+                "Cloud buffer almost full",
+                "${percent(usage!!)} of the free 1 GB is used and uploads are paused. " +
+                    "Open GallerySync on the laptop so it can download and clear them.",
+            )
+        } else if (usage != null && usage >= QUOTA_WARN_BYTES) {
+            Notifications.show(
+                applicationContext,
+                Notifications.ID_QUOTA_WARNING,
+                "Cloud buffer is filling up",
+                "${percent(usage)} of the free 1 GB is used. The laptop has not synced in a while.",
+            )
+        }
+
+        val uploads = if (quotaPaused) {
+            com.galleriesync.sync.UploadRun()
+        } else {
+            Uploader(
+                transport = SupabasePhotoTransport(api),
+                queue = app.queue,
+                openStream = ::openStream,
+            ).run(session)
+        }
+
+        // A row the laptop has purged is done here too: it leaves the counts
+        // and, after the retention window, the table.
+        reconcilePhase(api, session, app)
 
         val retry = captureRetry || uploads.retryLater
         return Outcome(
@@ -170,8 +210,17 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             app.queue.attachServerRow(row.contentHash, created)
         }
 
-        val watermark = app.watermark.get()
         val preferences = app.settings.load()
+
+        // First run: only photos taken after setup sync, unless backfill was
+        // asked for. The watermark starts at the library's current end, so the
+        // existing camera roll is not uploaded by surprise.
+        if (!app.watermark.isInitialized() && !preferences.backfillBeforeSetup) {
+            source.newest()?.let { app.watermark.set(it) }
+            return CaptureStats()
+        }
+
+        val watermark = app.watermark.get()
         val scan = MediaScanner.select(source.images(watermark, preferences), watermark, ITEMS_PER_RUN)
         if (scan.newItems.isEmpty()) return CaptureStats()
 
@@ -263,6 +312,39 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         return created?.id ?: api.findByHash(session, row.contentHash)?.id
     }
 
+    /**
+     * Reads the bucket's usage and remembers it for the status screen. A
+     * non-auth failure is not fatal: uploading matters more than the meter.
+     */
+    private suspend fun usagePhase(api: SupabaseApi, session: AuthSession, app: GallerySyncApp): Long? =
+        try {
+            api.usageBytes(session).also {
+                app.setup.lastUsageBytes = it
+                app.setup.lastUsageAtMs = System.currentTimeMillis()
+            }
+        } catch (failure: StoreFailure) {
+            if (failure.info.code in AUTH_CODES) throw failure
+            null
+        }
+
+    /**
+     * Settles the local mirror against the server's tombstones: an `uploaded`
+     * row the laptop has purged becomes `synced`, and terminal rows older than
+     * the retention window are dropped. Bounded per run - this is hygiene, not
+     * the sync itself.
+     */
+    private suspend fun reconcilePhase(api: SupabaseApi, session: AuthSession, app: GallerySyncApp) {
+        val rows = app.queue.uploaded(RECONCILE_LIMIT)
+        if (rows.isNotEmpty()) {
+            val purged = api.purgedHashes(session, rows.map { it.contentHash })
+            purged.forEach { app.queue.markSynced(it) }
+        }
+
+        app.queue.pruneTerminalBefore(System.currentTimeMillis() - TERMINAL_RETENTION_MS)
+    }
+
+    private fun percent(bytes: Long): String = "${bytes * 100 / QUOTA_BYTES}%"
+
     /** §5.10: one tiny query per 12 hours is enough to keep a Free project awake. */
     private suspend fun keepAliveIfDue(api: SupabaseApi, session: AuthSession, app: GallerySyncApp) {
         val now = System.currentTimeMillis()
@@ -318,8 +400,19 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
     private data class Digest(val hash: String, val byteSize: Long)
 
     private companion object {
+        const val TAG = "GallerySync"
         const val ITEMS_PER_RUN = 20
         const val REPAIR_LIMIT = 10
+        const val RECONCILE_LIMIT = 100
         const val KEEP_ALIVE_INTERVAL_MS = 12 * 60 * 60 * 1000L
+        const val TERMINAL_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
+
+        /** Supabase Free: 1 GB of file storage. */
+        const val QUOTA_BYTES = 1024L * 1024 * 1024
+        const val QUOTA_WARN_BYTES = QUOTA_BYTES * 70 / 100
+        const val QUOTA_PAUSE_BYTES = QUOTA_BYTES * 90 / 100
+
+        val AUTH_CODES =
+            setOf(ErrorCodes.AUTH_EXPIRED, ErrorCodes.AUTH_INVALID, ErrorCodes.AUTH_MISSING)
     }
 }

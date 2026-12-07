@@ -17,6 +17,13 @@ class WatermarkStore(context: Context) {
         id = prefs.getLong(KEY_ID, 0),
     )
 
+    /**
+     * False until a watermark has been written. The first run uses this to
+     * decide between "start where the library is now" (the default: only
+     * photos taken after setup) and "scan from the beginning" (backfill).
+     */
+    fun isInitialized(): Boolean = prefs.contains(KEY_DATE)
+
     fun set(watermark: Watermark) {
         prefs.edit()
             .putLong(KEY_DATE, watermark.dateAddedSeconds)

@@ -13,6 +13,11 @@
     <!-- Android 14+: the user may grant "Selected photos" instead. The app warns,
          then syncs exactly that selection rather than pretending it has more. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- Android 13+: the quota and paused-project notices. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only to scan the pairing QR; the app declares the camera as optional. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
         android:name=".GallerySyncApp"

@@ -119,4 +119,31 @@ class MediaStoreSource(private val context: Context) {
 
     fun contentUri(id: Long): Uri =
         ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+
+    /**
+     * The newest `(date_added, id)` in the whole library, or null when it is
+     * empty. Deliberately unfiltered: the watermark records a position in
+     * MediaStore's order, not what the folder policy would sync, so a photo in
+     * an excluded folder must still move it or older camera shots would leak in.
+     */
+    fun newest(): Watermark? {
+        val dateAdded = MediaStore.Images.Media.DATE_ADDED
+        val idColumn = MediaStore.Images.Media._ID
+
+        context.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(idColumn, dateAdded),
+            null,
+            null,
+            "$dateAdded DESC, $idColumn DESC",
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                return Watermark(
+                    dateAddedSeconds = cursor.getLong(cursor.getColumnIndexOrThrow(dateAdded)),
+                    id = cursor.getLong(cursor.getColumnIndexOrThrow(idColumn)),
+                )
+            }
+        }
+        return null
+    }
 }

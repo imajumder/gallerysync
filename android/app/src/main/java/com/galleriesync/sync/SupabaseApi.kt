@@ -312,6 +312,13 @@ class SupabaseApi(
         }
     }
 
+    /** §5.8. 400/404 mean the object is already gone, which is success. */
+    suspend fun deleteObject(session: AuthSession, objectKey: String) {
+        val reply = call(authed("$base/storage/v1/object/photos/$objectKey", session).delete().build())
+        if (reply.code in setOf(200, 204, 400, 404)) return
+        throw reply.toFailure()
+    }
+
     override fun close() = client.dispatcher.executorService.shutdown()
 
     // ----------------------------------------------------------------- plumbing
