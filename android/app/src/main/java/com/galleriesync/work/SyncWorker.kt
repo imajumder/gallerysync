@@ -1,0 +1,325 @@
+package com.galleriesync.work
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.galleriesync.GallerySyncApp
+import com.galleriesync.core.AuthSession
+import com.galleriesync.core.ErrorCodes
+import com.galleriesync.core.MAX_BYTE_SIZE
+import com.galleriesync.core.NewPhoto
+import com.galleriesync.core.Protocol
+import com.galleriesync.core.ProtocolViolation
+import com.galleriesync.core.StoreFailure
+import com.galleriesync.data.ConnectionSettings
+import com.galleriesync.data.RunLog
+import com.galleriesync.data.Watermark
+import com.galleriesync.media.AccessLevel
+import com.galleriesync.media.MediaItem
+import com.galleriesync.media.MediaScanner
+import com.galleriesync.media.MediaStoreSource
+import com.galleriesync.queue.QueueStage
+import com.galleriesync.queue.QueuedPhoto
+import com.galleriesync.sync.SessionProvider
+import com.galleriesync.sync.SupabaseApi
+import com.galleriesync.sync.SupabasePhotoTransport
+import com.galleriesync.sync.Uploader
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import java.time.Instant
+
+/**
+ * One sync run, in two halves that are allowed to fail independently:
+ *
+ * 1. **Queue** - repair local rows without a server row, then find images newer
+ *    than the watermark, hash them, insert them in the local stage and create
+ *    the server row (§5.1). The row comes first, so no object exists without one.
+ * 2. **Upload** - send the bytes for every queued row whose server row exists
+ *    (§5.2) and mark it `uploaded` (§5.3).
+ *
+ * The order matters for duration, not correctness: a run with time for only
+ * the first half still leaves the phone able to finish later - offline, after a
+ * reboot, or after WorkManager throttles it. The upload half runs even when the
+ * scan finds nothing, because that is exactly the interrupted case.
+ */
+class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+
+    private data class Outcome(
+        val result: Result,
+        val uploaded: Int = 0,
+        val failed: Int = 0,
+        val skipped: Int = 0,
+        val code: String? = null,
+        val retried: Boolean = false,
+    )
+
+    private enum class Capture { CAPTURED, SKIPPED, STOP }
+
+    private data class CaptureStats(val skipped: Int = 0)
+
+    override suspend fun doWork(): Result {
+        val app = applicationContext as? GallerySyncApp ?: return Result.failure()
+        val settings = app.credentials.load() ?: return Result.success()
+
+        val source = MediaStoreSource(applicationContext)
+        if (source.accessLevel() == AccessLevel.NONE) return Result.success()
+
+        val api = SupabaseApi(settings.projectUrl, settings.publishableKey)
+        val outcome = try {
+            runWithSession(api, settings, app, source)
+        } catch (failure: StoreFailure) {
+            Outcome(failure.toResult(), code = failure.info.code, retried = failure.info.retryable)
+        } catch (io: IOException) {
+            Outcome(Result.retry(), code = ErrorCodes.UNREACHABLE, retried = true)
+        } catch (protocol: ProtocolViolation) {
+            Outcome(Result.failure(), code = protocol.code)
+        } finally {
+            api.close()
+        }
+
+        app.runLog.record(
+            RunLog.Entry(
+                finishedAtMs = System.currentTimeMillis(),
+                uploaded = outcome.uploaded,
+                failed = outcome.failed,
+                skipped = outcome.skipped,
+                code = outcome.code,
+                retried = outcome.retried,
+            ),
+        )
+        return outcome.result
+    }
+
+    /**
+     * §4: a 401 is retried once after a refresh. The run is idempotent, so
+     * repeating it after the session is renewed is safe: rows are deduped by
+     * hash, uploads re-check the object, and the watermark only moves forward.
+     */
+    private suspend fun runWithSession(
+        api: SupabaseApi,
+        settings: ConnectionSettings,
+        app: GallerySyncApp,
+        source: MediaStoreSource,
+    ): Outcome {
+        val provider = SessionProvider(api, settings, app.session)
+        var session = provider.session()
+
+        try {
+            return runOnce(api, session, app, settings, source)
+        } catch (failure: StoreFailure) {
+            if (failure.info.code != ErrorCodes.AUTH_EXPIRED) throw failure
+            session = provider.renewAfterUnauthorized()
+            return runOnce(api, session, app, settings, source)
+        }
+    }
+
+    private suspend fun runOnce(
+        api: SupabaseApi,
+        session: AuthSession,
+        app: GallerySyncApp,
+        settings: ConnectionSettings,
+        source: MediaStoreSource,
+    ): Outcome {
+        var captureRetry = false
+        var code: String? = null
+        var stats = CaptureStats()
+
+        try {
+            stats = capturePhase(api, session, app, settings, source)
+        } catch (failure: StoreFailure) {
+            code = failure.info.code
+            if (!failure.info.retryable) {
+                return Outcome(failure.toResult(), code = code)
+            }
+            captureRetry = true
+        }
+
+        keepAliveIfDue(api, session, app)
+
+        val uploads = Uploader(
+            transport = SupabasePhotoTransport(api),
+            queue = app.queue,
+            openStream = ::openStream,
+        ).run(session)
+
+        val retry = captureRetry || uploads.retryLater
+        return Outcome(
+            result = if (retry) Result.retry() else Result.success(),
+            uploaded = uploads.uploaded + uploads.alreadyPresent,
+            failed = uploads.failed,
+            skipped = stats.skipped,
+            code = code,
+            retried = retry,
+        )
+    }
+
+    /** The producer half of §5: repair, then everything new since the watermark. */
+    private suspend fun capturePhase(
+        api: SupabaseApi,
+        session: AuthSession,
+        app: GallerySyncApp,
+        settings: ConnectionSettings,
+        source: MediaStoreSource,
+    ): CaptureStats {
+        // A row can be stuck in the local stage: the app died between insert and
+        // §5.1, or the row was refused permanently. Repair it first, or it would
+        // never get a server row and never upload.
+        for (row in app.queue.localOnly(REPAIR_LIMIT)) {
+            val created = createServerRow(api, session, settings, row) ?: continue
+            app.queue.attachServerRow(row.contentHash, created)
+        }
+
+        val watermark = app.watermark.get()
+        val preferences = app.settings.load()
+        val scan = MediaScanner.select(source.images(watermark, preferences), watermark, ITEMS_PER_RUN)
+        if (scan.newItems.isEmpty()) return CaptureStats()
+
+        var lastDone: MediaItem? = null
+        var skipped = 0
+
+        for (item in scan.newItems) {
+            when (capture(api, session, app, settings, item)) {
+                Capture.CAPTURED -> lastDone = item
+                Capture.SKIPPED -> {
+                    skipped += 1
+                    lastDone = item
+                }
+                Capture.STOP -> break
+            }
+        }
+
+        // Only move past what was actually handled: an item that stopped the
+        // run is retried next time rather than silently dropped.
+        lastDone?.let { app.watermark.set(Watermark(it.dateAddedSeconds, it.id)) }
+        return CaptureStats(skipped = skipped)
+    }
+
+    private suspend fun capture(
+        api: SupabaseApi,
+        session: AuthSession,
+        app: GallerySyncApp,
+        settings: ConnectionSettings,
+        item: MediaItem,
+    ): Capture {
+        if (!MediaScanner.isSyncable(item)) return Capture.SKIPPED
+
+        val digest = digestOf(item) ?: return Capture.SKIPPED
+        val known = app.queue.findByHash(digest.hash)
+        if (known?.serverId != null) return Capture.CAPTURED
+        if (known != null && known.isTerminal) return Capture.CAPTURED
+
+        val objectKey = Protocol.objectKey(session.userId, digest.hash, item.mimeType)
+        if (known == null) {
+            app.queue.insert(
+                QueuedPhoto(
+                    contentHash = digest.hash,
+                    objectKey = objectKey,
+                    uri = item.uri,
+                    displayName = item.displayName,
+                    mimeType = item.mimeType,
+                    byteSize = digest.byteSize,
+                    capturedAtMs = item.dateAddedSeconds * 1000,
+                    state = QueueStage.LOCAL,
+                    createdAtMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+
+        val local = known ?: app.queue.findByHash(digest.hash) ?: return Capture.STOP
+
+        return try {
+            val id = createServerRow(api, session, settings, local) ?: return Capture.STOP
+            app.queue.attachServerRow(digest.hash, id)
+            Capture.CAPTURED
+        } catch (failure: StoreFailure) {
+            app.queue.recordFailure(digest.hash, failure.info.code)
+            if (failure.info.retryable) throw failure
+            // A permanent refusal for one photo keeps its local row (so the
+            // status screen can explain it) and must not block the queue.
+            Capture.SKIPPED
+        }
+    }
+
+    /** §5.1, or null when the row could not be confirmed. Duplicates resolve to the existing id. */
+    private suspend fun createServerRow(
+        api: SupabaseApi,
+        session: AuthSession,
+        settings: ConnectionSettings,
+        row: QueuedPhoto,
+    ): String? {
+        val created = api.createRow(
+            session,
+            NewPhoto(
+                contentHash = row.contentHash,
+                byteSize = row.byteSize,
+                mimeType = row.mimeType,
+                objectKey = row.objectKey,
+                originalFilename = row.displayName.take(200),
+                capturedAt = Instant.ofEpochMilli(row.capturedAtMs).toString(),
+                deviceId = settings.deviceId,
+            ),
+        )
+        return created?.id ?: api.findByHash(session, row.contentHash)?.id
+    }
+
+    /** §5.10: one tiny query per 12 hours is enough to keep a Free project awake. */
+    private suspend fun keepAliveIfDue(api: SupabaseApi, session: AuthSession, app: GallerySyncApp) {
+        val now = System.currentTimeMillis()
+        if (now - app.setup.lastKeepAliveMs < KEEP_ALIVE_INTERVAL_MS) return
+
+        try {
+            api.keepAlive(session)
+            app.setup.lastKeepAliveMs = now
+        } catch (failure: StoreFailure) {
+            // Best effort: the run has real work to report, and a paused project
+            // surfaces from the request that actually matters.
+        }
+    }
+
+    /** Streams the image once: the hash is the identity, so it must be of the exact bytes. */
+    private fun digestOf(item: MediaItem): Digest? {
+        val stream = openStream(item.uri) ?: return null
+
+        stream.use {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+
+            while (true) {
+                val read = it.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_BYTE_SIZE) return null
+                digest.update(buffer, 0, read)
+            }
+
+            if (total <= 0) return null
+            val hex = buildString {
+                for (byte in digest.digest()) append("%02x".format(byte))
+            }
+            return Digest(hex, total)
+        }
+    }
+
+    private fun openStream(uri: String): InputStream? = runCatching {
+        applicationContext.contentResolver.openInputStream(android.net.Uri.parse(uri))
+    }.getOrNull()
+
+    private fun StoreFailure.toResult(): Result = when {
+        info.code == ErrorCodes.AUTH_INVALID ||
+            info.code == ErrorCodes.AUTH_MISSING ||
+            info.code == ErrorCodes.CONFIG -> Result.failure()
+
+        info.retryable -> Result.retry()
+        else -> Result.failure()
+    }
+
+    private data class Digest(val hash: String, val byteSize: Long)
+
+    private companion object {
+        const val ITEMS_PER_RUN = 20
+        const val REPAIR_LIMIT = 10
+        const val KEEP_ALIVE_INTERVAL_MS = 12 * 60 * 60 * 1000L
+    }
+}

@@ -15,11 +15,17 @@ class SetupStore(context: Context) {
         get() = prefs.getBoolean(KEY_BATTERY, false)
         set(value) = prefs.edit().putBoolean(KEY_BATTERY, value).apply()
 
+    /** When the phone last sent a keep-alive query (§5.10); 0 means never. */
+    var lastKeepAliveMs: Long
+        get() = prefs.getLong(KEY_KEEP_ALIVE, 0)
+        set(value) = prefs.edit().putLong(KEY_KEEP_ALIVE, value).apply()
+
     fun reset() {
         prefs.edit().remove(KEY_BATTERY).apply()
     }
 
     private companion object {
         const val KEY_BATTERY = "setup.battery_acknowledged"
+        const val KEY_KEEP_ALIVE = "setup.last_keep_alive"
     }
 }
