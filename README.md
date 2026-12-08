@@ -93,16 +93,6 @@ That is the whole setup - about 15 minutes - and after that it just runs.
 - Supabase pauses free projects after a week of inactivity; the phone's keep-alive and the app's dedicated "project paused" message handle it.
 - The Windows installer is unsigned for now, so SmartScreen shows "More info → Run anyway". Code signing is on the roadmap.
 
-## Documentation
-
-| | |
-| --- | --- |
-| [docs/PROTOCOL.md](docs/PROTOCOL.md) | The wire contract both apps implement |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the three parts fit, and the Android permission research |
-| [docs/DESIGN.md](docs/DESIGN.md) | The shared UI language |
-| [docs/RELEASE.md](docs/RELEASE.md) | How a release is built and signed |
-| [docs/PLAN.md](docs/PLAN.md) | The phase plan |
-
 ## License
 
 [MIT](LICENSE) - use it, fork it, ship it.
