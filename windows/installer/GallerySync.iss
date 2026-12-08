@@ -11,7 +11,10 @@
 ;     user, and are left alone on uninstall so a reinstall does not ask for them again.
 
 #define AppName "GallerySync"
-#define AppVersion "0.1.0"
+; The release workflow overrides this from the git tag: ISCC /DAppVersion=0.1.0
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
 #define AppExe "GallerySync.Tray.exe"
 
 [Setup]

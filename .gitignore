@@ -26,6 +26,7 @@ captures/
 *.jks
 *.pfx
 *.p12
+keystore.properties
 
 # Editors / OS
 .idea/
