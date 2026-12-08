@@ -26,6 +26,9 @@ internal static class Program
         ("mipmap-xxxhdpi", 192),
     ];
 
+    /// <summary>The brand red behind the white card.</summary>
+    private static readonly Color Background = Color.FromRgb(0xE4, 0x00, 0x2B);
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -58,20 +61,37 @@ internal static class Program
         var drawables = Path.Combine(resDir, "drawable-xxxhdpi");
         Directory.CreateDirectory(drawables);
         File.WriteAllBytes(Path.Combine(drawables, "ic_brand.png"), Render(192));
-        File.WriteAllBytes(Path.Combine(drawables, "ic_launcher_foreground.png"), RenderFlower(432, 0.66, monochrome: false));
-        File.WriteAllBytes(Path.Combine(drawables, "ic_launcher_monochrome.png"), RenderFlower(432, 0.66, monochrome: true));
+        File.WriteAllBytes(Path.Combine(drawables, "ic_launcher_foreground.png"), RenderForeground(432, monochrome: false));
+        File.WriteAllBytes(Path.Combine(drawables, "ic_launcher_monochrome.png"), RenderForeground(432, monochrome: true));
         Console.WriteLine($"{drawables}  ic_brand.png, adaptive foreground and monochrome layers");
 
         return 0;
     }
 
-    /// <summary>Transparent flower only, scaled into the adaptive icon's safe zone.</summary>
-    private static byte[] RenderFlower(int size, double scale, bool monochrome)
+    /// <summary>
+    /// The adaptive foreground: the white card and flower, scaled into the safe
+    /// zone (the red tile is the background layer). Monochrome drops the card -
+    /// the launcher tints only the flower's alpha.
+    /// </summary>
+    private static byte[] RenderForeground(int size, bool monochrome)
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            DrawFlower(dc, size, scale, monochrome);
+            const double cardFraction = 0.52;
+            // The flower is 0.696 of the canvas at scale 1; this keeps it inside
+            // the card with a small margin.
+            var flowerScale = cardFraction / 0.77;
+
+            if (!monochrome)
+            {
+                var side = size * cardFraction;
+                var card = new Rect((size - side) / 2, (size - side) / 2, side, side);
+                var radius = size * 0.10;
+                dc.DrawRoundedRectangle(Brushes.White, null, card, radius, radius);
+            }
+
+            DrawFlower(dc, size, flowerScale, monochrome);
         }
 
         var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
@@ -118,16 +138,28 @@ internal static class Program
     private static void DrawMark(DrawingContext dc, double size, bool round)
     {
         var center = new Point(size / 2.0, size / 2.0);
+        var red = new SolidColorBrush(Background);
+        red.Freeze();
 
+        // Red field, a white card, then the flower: the icon the owner picked.
         if (round)
         {
-            dc.DrawEllipse(Brushes.White, null, center, size / 2, size / 2);
+            dc.DrawEllipse(red, null, center, size / 2, size / 2);
         }
         else
         {
             var radius = size * 0.225;
-            dc.DrawRoundedRectangle(Brushes.White, null, new Rect(0, 0, size, size), radius, radius);
+            dc.DrawRoundedRectangle(red, null, new Rect(0, 0, size, size), radius, radius);
         }
+
+        var inset = size * 0.115;
+        var cardRadius = size * 0.165;
+        dc.DrawRoundedRectangle(
+            Brushes.White,
+            null,
+            new Rect(inset, inset, size - (2 * inset), size - (2 * inset)),
+            cardRadius,
+            cardRadius);
 
         DrawFlower(dc, size, scale: 1.0, monochrome: false);
     }

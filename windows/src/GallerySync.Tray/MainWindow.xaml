@@ -21,7 +21,7 @@
                         <Image Width="34" Height="34" Source="pack://application:,,,/assets/GallerySync.ico" />
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="GallerySync" FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock x:Name="VersionText" Text="v0.1.1" Style="{StaticResource CaptionText}" />
+                            <TextBlock x:Name="VersionText" Text="v0.1.2" Style="{StaticResource CaptionText}" />
                         </StackPanel>
                     </StackPanel>
 
