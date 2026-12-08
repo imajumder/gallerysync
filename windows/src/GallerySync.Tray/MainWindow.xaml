@@ -2,7 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="GallerySync" Height="780" Width="1100" MinHeight="640" MinWidth="900"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource CanvasBrush}" Foreground="{StaticResource InkBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="13">
 
     <Grid>
         <Grid.ColumnDefinitions>
@@ -34,6 +36,11 @@
                     <RadioButton x:Name="NavProject" Content="Project" Tag="Project"
                                  Style="{StaticResource NavItem}" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavPairing" Content="Pairing" Tag="Pairing"
+                                 Style="{StaticResource NavItem}" Checked="Nav_Checked" />
+
+                    <TextBlock Text="LIBRARY" Style="{StaticResource CaptionText}" FontWeight="SemiBold"
+                               Margin="12,20,0,8" />
+                    <RadioButton x:Name="NavPhotos" Content="Photos" Tag="Photos"
                                  Style="{StaticResource NavItem}" Checked="Nav_Checked" />
                 </StackPanel>
 
@@ -99,31 +106,31 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,8,8">
+                        <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,8,8" MinHeight="88">
                             <StackPanel>
                                 <TextBlock Text="PENDING" Style="{StaticResource CaptionText}" FontWeight="SemiBold" />
-                                <TextBlock x:Name="PendingTile" Text="–" FontSize="30" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                <TextBlock x:Name="PendingTile" Text="–" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,8">
+                        <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource Card}" Margin="8,0,0,8" MinHeight="88">
                             <StackPanel>
                                 <TextBlock Text="WAITING FOR LAPTOP" Style="{StaticResource CaptionText}" FontWeight="SemiBold" />
-                                <TextBlock x:Name="WaitingTile" Text="–" FontSize="30" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                <TextBlock x:Name="WaitingTile" Text="–" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource Card}" Margin="0,8,8,0">
+                        <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource Card}" Margin="0,8,8,0" MinHeight="88">
                             <StackPanel>
                                 <TextBlock Text="SYNCED" Style="{StaticResource CaptionText}" FontWeight="SemiBold" />
-                                <TextBlock x:Name="SyncedTile" Text="–" FontSize="30" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                <TextBlock x:Name="SyncedTile" Text="–" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Card}" Margin="8,8,0,0">
+                        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Card}" Margin="8,8,0,0" MinHeight="88">
                             <StackPanel>
                                 <TextBlock Text="CLOUD BUFFER" Style="{StaticResource CaptionText}" FontWeight="SemiBold" />
-                                <TextBlock x:Name="BufferTile" Text="–" FontSize="30" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                <TextBlock x:Name="BufferTile" Text="–" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -236,6 +243,72 @@
                                     HorizontalAlignment="Left" Margin="0,18,0,0" Click="Save_Click" />
                         </StackPanel>
                     </Border>
+                </StackPanel>
+
+                <!-- ============ photos ============ -->
+                <StackPanel x:Name="PhotosPage" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Photos" Style="{StaticResource DisplayText}" />
+                            <TextBlock x:Name="PhotoCountText" Style="{StaticResource CaptionText}"
+                                       Margin="0,4,0,0" Text="0 photos on this laptop" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Open folder" Style="{StaticResource TextAction}"
+                                VerticalAlignment="Top" Click="OpenPhotosFolder_Click" />
+                    </Grid>
+
+                    <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox x:Name="SelectAllBox" Grid.Column="0" Content="Select all"
+                                      VerticalAlignment="Center" Checked="SelectAll_Changed"
+                                      Unchecked="SelectAll_Changed" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="Refresh" Style="{StaticResource TextAction}"
+                                        Margin="0,0,16,0" Click="RefreshPhotos_Click" />
+                                <Button Content="Delete selected" Click="DeleteSelected_Click"
+                                        Background="{StaticResource DangerSurfaceBrush}"
+                                        Foreground="{StaticResource DangerBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <ItemsControl x:Name="PhotoList" Margin="0,16,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Card}" Width="196" Margin="0,0,14,14" Padding="10">
+                                    <StackPanel>
+                                        <Border CornerRadius="12" Height="118" Background="{StaticResource ElevatedBrush}"
+                                                ClipToBounds="True">
+                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" Margin="2,8,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}"
+                                                   Margin="2,2,0,0" />
+                                        <CheckBox Content="Select" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  Margin="2,8,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock x:Name="PhotosEmpty"
+                               Text="No photos here yet. They appear as the phone uploads them and this laptop downloads them."
+                               Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
                 </StackPanel>
 
                 <!-- ============ pairing ============ -->

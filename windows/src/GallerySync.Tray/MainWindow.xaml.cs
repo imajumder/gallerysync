@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -16,12 +18,16 @@ namespace GallerySync.Tray;
 public partial class MainWindow : System.Windows.Window
 {
     private readonly SettingsStore _settingsStore = new();
+    private readonly ObservableCollection<PhotoEntry> _photos = [];
     private AppSettings? _settings;
     private CancellationTokenSource? _running;
+    private bool _syncingSelectAll;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        PhotoList.ItemsSource = _photos;
 
         _settings = _settingsStore.Load();
         if (_settings is not null)
@@ -218,6 +224,8 @@ public partial class MainWindow : System.Windows.Window
                 Log("Could not read the queue counts: " + ErrorClassifier.Describe(exception));
             }
 
+            if (PhotosPage.Visibility == Visibility.Visible) RefreshPhotos();
+
             // The password was proven to work, so remember it for the tray and the next start.
             _settingsStore.Save(candidate);
             _settings = candidate;
@@ -270,9 +278,11 @@ public partial class MainWindow : System.Windows.Window
         ShowPage(SyncPage, tag == "Sync");
         ShowPage(ProjectPage, tag == "Project");
         ShowPage(PairingPage, tag == "Pairing");
+        ShowPage(PhotosPage, tag == "Photos");
 
         if (tag == "Pairing") RefreshPairing();
         if (tag == "Status") UpdateHeader();
+        if (tag == "Photos") RefreshPhotos();
     }
 
     /// <summary>A short fade on arrival, skipped when the user has turned animations off.</summary>
@@ -302,6 +312,92 @@ public partial class MainWindow : System.Windows.Window
     private void GoToProject_Click(object sender, RoutedEventArgs e) => NavProject.IsChecked = true;
 
     private void PairingRefresh_Click(object sender, RoutedEventArgs e) => RefreshPairing();
+
+    // ----------------------------------------------------------------- photos
+
+    /// <summary>Reads the destination folder; thumbnails are decoded at card size only.</summary>
+    private void RefreshPhotos()
+    {
+        _photos.Clear();
+
+        var root = DestinationBox.Text.Trim();
+        if (Directory.Exists(root))
+        {
+            var files = new DirectoryInfo(root)
+                .EnumerateFiles("*", SearchOption.AllDirectories)
+                .Where(file => file.Extension.ToLowerInvariant()
+                    is ".jpg" or ".jpeg" or ".png" or ".webp" or ".heic" or ".heif")
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .Take(500);
+
+            foreach (var file in files) _photos.Add(new PhotoEntry(file));
+        }
+
+        PhotoCountText.Text = _photos.Count == 1 ? "1 photo on this laptop" : $"{_photos.Count} photos on this laptop";
+        PhotosEmpty.Visibility = _photos.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        _syncingSelectAll = true;
+        SelectAllBox.IsChecked = false;
+        _syncingSelectAll = false;
+    }
+
+    private void RefreshPhotos_Click(object sender, RoutedEventArgs e) => RefreshPhotos();
+
+    private void SelectAll_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_syncingSelectAll) return;
+
+        var select = SelectAllBox.IsChecked == true;
+        foreach (var photo in _photos) photo.IsSelected = select;
+    }
+
+    private void DeleteSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _photos.Where(photo => photo.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            Log("Select the photos to delete first.");
+            return;
+        }
+
+        var answer = System.Windows.MessageBox.Show(
+            this,
+            $"Delete {selected.Count} photo(s) from this laptop?\n\n"
+            + "The cloud copy is already gone, so this cannot be undone.",
+            "Delete photos",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+
+        var deleted = 0;
+        foreach (var photo in selected)
+        {
+            try
+            {
+                File.Delete(photo.Path);
+                deleted++;
+            }
+            catch (Exception exception)
+            {
+                Log($"Could not delete {photo.Name}: {exception.Message}");
+            }
+        }
+
+        Log($"Deleted {deleted} of {selected.Count} photo(s).");
+        RefreshPhotos();
+    }
+
+    private void OpenPhotosFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var root = DestinationBox.Text.Trim();
+        if (!Directory.Exists(root))
+        {
+            Log("The destination folder does not exist yet.");
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{root}\"") { UseShellExecute = true });
+    }
 
     private void ActivityToggle_Click(object sender, RoutedEventArgs e)
     {
