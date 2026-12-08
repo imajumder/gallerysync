@@ -136,6 +136,12 @@
         <Setter Property="FontWeight" Value="Medium" />
     </Style>
 
+    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- ========================================================== inputs -->
 
     <Style TargetType="TextBox">

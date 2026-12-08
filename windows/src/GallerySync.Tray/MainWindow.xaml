@@ -298,8 +298,17 @@
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}"
                                                    Margin="2,2,0,0" />
-                                        <CheckBox Content="Select" IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                  Margin="2,8,0,0" />
+                                        <Grid Margin="2,8,0,0">
+                                            <CheckBox Content="Select" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      VerticalAlignment="Center" />
+                                            <Button Style="{StaticResource IconButton}" HorizontalAlignment="Right"
+                                                    ToolTip="Show in File Explorer" Click="RevealPhoto_Click">
+                                                <Viewbox Width="15" Height="15">
+                                                    <Path Data="M1,3.5 L5.5,3.5 L7,5 L14.5,5 L14.5,13 L1,13 Z"
+                                                          Fill="{StaticResource MutedBrush}" />
+                                                </Viewbox>
+                                            </Button>
+                                        </Grid>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -348,17 +357,24 @@
                                    Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                        <TextBlock x:Name="ZoomText" Text="100%" Style="{StaticResource CaptionText}"
+                                   VerticalAlignment="Center" Margin="0,0,16,0" />
                         <Button Content="Reset zoom" Style="{StaticResource TextAction}"
                                 Margin="0,0,16,0" Click="ResetZoom_Click" />
+                        <Button Content="Show in folder" Style="{StaticResource TextAction}"
+                                Margin="0,0,16,0" Click="RevealOverlay_Click" />
                         <Button Content="Close" Click="CloseOverlay_Click" />
                     </StackPanel>
                 </Grid>
 
                 <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" CornerRadius="16"
                         ClipToBounds="True">
+                    <!-- Preview, not MouseWheel: ScrollViewer handles the bubbling
+                         wheel event in its own class handler, so an ordinary handler
+                         here would never run. Tunnelling arrives first. -->
                     <ScrollViewer x:Name="OverlayScroll" HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Auto" Background="Transparent"
-                                  MouseWheel="Overlay_MouseWheel">
+                                  PreviewMouseWheel="Overlay_PreviewMouseWheel">
                         <Image x:Name="OverlayImage" Stretch="None" Cursor="Hand"
                                RenderOptions.BitmapScalingMode="HighQuality"
                                MouseLeftButtonDown="Overlay_MouseDown"

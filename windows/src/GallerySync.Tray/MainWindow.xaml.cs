@@ -24,7 +24,9 @@ public partial class MainWindow : System.Windows.Window
     private CancellationTokenSource? _running;
     private bool _syncingSelectAll;
 
-    private double _overlayScale = 1;
+    private double _fitScale = 1;
+    private double _zoom = 1;
+    private string? _overlayPath;
     private System.Windows.Point _overlayDragStart;
     private bool _overlayDragging;
 
@@ -365,11 +367,13 @@ public partial class MainWindow : System.Windows.Window
     // ------------------------------------------------------------ photo overlay
 
     /// <summary>
-    /// Opens the photo over the window at 100 %: the card is a 320 px decode,
-    /// this is the real file, and it is only kept while the overlay is open.
+    /// Opens the photo over the window, fitted to it: the card is a 320 px
+    /// decode, this is the real file, and it is only kept while the overlay is
+    /// open. The first view is the fitted size - zooming is what comes after.
     /// </summary>
     private void ShowPhoto(PhotoEntry photo)
     {
+        _overlayPath = photo.Path;
         OverlayName.Text = photo.Name;
 
         var image = new BitmapImage();
@@ -380,8 +384,65 @@ public partial class MainWindow : System.Windows.Window
         image.Freeze();
         OverlayImage.Source = image;
 
-        ResetZoom();
+        // Fit before showing, so the huge 1:1 image is never painted even for
+        // one frame.
+        FitToWindow();
+
+        PhotoOverlay.BeginAnimation(OpacityProperty, null);
+        PhotoOverlay.Opacity = 0;
         PhotoOverlay.Visibility = Visibility.Visible;
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            PhotoOverlay.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(1, TimeSpan.FromMilliseconds(150))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                });
+        }
+        else
+        {
+            PhotoOverlay.Opacity = 1;
+        }
+    }
+
+    /// <summary>Contain the image in the window (the overlay's own size, minus chrome).</summary>
+    private void FitToWindow()
+    {
+        if (OverlayImage.Source is not BitmapSource image) return;
+
+        var availableWidth = Math.Max(200, ActualWidth - 110);
+        var availableHeight = Math.Max(200, ActualHeight - 200);
+
+        _fitScale = Math.Min(availableWidth / image.Width, availableHeight / image.Height);
+        _zoom = 1;
+        ApplyZoom(animate: false);
+    }
+
+    /// <summary>Scale = fitted scale × the user's zoom; the wheel only moves the second factor.</summary>
+    private void ApplyZoom(bool animate)
+    {
+        var target = _fitScale * _zoom;
+
+        if (animate && SystemParameters.ClientAreaAnimation)
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var duration = TimeSpan.FromMilliseconds(120);
+            OverlayScale.BeginAnimation(
+                ScaleTransform.ScaleXProperty, new DoubleAnimation(target, duration) { EasingFunction = ease });
+            OverlayScale.BeginAnimation(
+                ScaleTransform.ScaleYProperty, new DoubleAnimation(target, duration) { EasingFunction = ease });
+        }
+        else
+        {
+            // Remove any running animation first: its value would win over a plain set.
+            OverlayScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            OverlayScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            OverlayScale.ScaleX = target;
+            OverlayScale.ScaleY = target;
+        }
+
+        ZoomText.Text = $"{_zoom * 100:F0}%";
     }
 
     private void CloseOverlay()
@@ -389,13 +450,13 @@ public partial class MainWindow : System.Windows.Window
         PhotoOverlay.Visibility = Visibility.Collapsed;
         // Drop the full-resolution bitmap; the card thumbnail stays.
         OverlayImage.Source = null;
+        _overlayPath = null;
     }
 
     private void ResetZoom()
     {
-        _overlayScale = 1;
-        OverlayScale.ScaleX = 1;
-        OverlayScale.ScaleY = 1;
+        _zoom = 1;
+        ApplyZoom(animate: true);
         OverlayScroll.ScrollToHorizontalOffset(0);
         OverlayScroll.ScrollToVerticalOffset(0);
     }
@@ -413,14 +474,29 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
-    private void Overlay_MouseWheel(object sender, MouseWheelEventArgs e)
+    private void Overlay_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        // Both directions, from 25 % to 800 %, always relative to the current scale.
-        _overlayScale = Math.Clamp(_overlayScale * (e.Delta > 0 ? 1.2 : 1 / 1.2), 0.25, 8);
-        OverlayScale.ScaleX = _overlayScale;
-        OverlayScale.ScaleY = _overlayScale;
+        // Relative to the fitted view: 25 % to 800 % of it, in both directions.
+        _zoom = Math.Clamp(_zoom * (e.Delta > 0 ? 1.15 : 1 / 1.15), 0.25, 8);
+        ApplyZoom(animate: true);
         e.Handled = true;
     }
+
+    // ---------------------------------------------------------- file explorer
+
+    private void RevealPhoto_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: PhotoEntry photo }) Reveal(photo.Path);
+    }
+
+    private void RevealOverlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (_overlayPath is not null) Reveal(_overlayPath);
+    }
+
+    /// <summary>Opens Explorer in the photo's folder with that file selected.</summary>
+    private static void Reveal(string path) =>
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
 
     private void Overlay_MouseDown(object sender, MouseButtonEventArgs e)
     {
