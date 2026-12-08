@@ -54,6 +54,10 @@ public partial class MainWindow : System.Windows.Window
                 Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "GallerySync");
         }
 
+        // From the assembly, never typed by hand: the header cannot drift from the build.
+        VersionText.Text = "v" + (System.Reflection.Assembly.GetExecutingAssembly()
+            .GetName().Version?.ToString(3) ?? "0.1.1");
+
         Log($"Settings file: {_settingsStore.FilePath}");
         Log("Checking for photos on a timer; the tray menu can start one at any time.");
         Log($"Autostart: {(Autostart.IsEnabled() ? "on" : "off")} - {Autostart.ExecutablePath}");
