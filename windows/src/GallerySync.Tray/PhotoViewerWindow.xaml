@@ -1,0 +1,40 @@
+<Window x:Class="GallerySync.Tray.PhotoViewerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GallerySync" Height="820" Width="1180"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource CanvasBrush}" Foreground="{StaticResource InkBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="13">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock x:Name="NameText" Style="{StaticResource SectionText}" />
+                <TextBlock Text="Scroll to zoom · drag to move · Esc to close"
+                           Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Content="Close" HorizontalAlignment="Right" VerticalAlignment="Top" Click="Close_Click" />
+        </Grid>
+
+        <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" CornerRadius="16" ClipToBounds="True">
+            <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          Background="Transparent" MouseWheel="OnMouseWheel">
+                <Image x:Name="ViewerImage" Stretch="None"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       Cursor="Hand"
+                       MouseLeftButtonDown="OnMouseDown"
+                       MouseLeftButtonUp="OnMouseUp"
+                       MouseMove="OnMouseMove">
+                    <Image.LayoutTransform>
+                        <ScaleTransform x:Name="Scale" ScaleX="1" ScaleY="1" />
+                    </Image.LayoutTransform>
+                </Image>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Window>

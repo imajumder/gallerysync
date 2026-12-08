@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -333,7 +334,12 @@ public partial class MainWindow : System.Windows.Window
             foreach (var file in files) _photos.Add(new PhotoEntry(file));
         }
 
-        PhotoCountText.Text = _photos.Count == 1 ? "1 photo on this laptop" : $"{_photos.Count} photos on this laptop";
+        PhotoCountText.Text = _photos.Count switch
+        {
+            0 => "0 photos on this laptop",
+            1 => "1 photo on this laptop · click it to enlarge",
+            _ => $"{_photos.Count} photos on this laptop · click one to enlarge",
+        };
         PhotosEmpty.Visibility = _photos.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         _syncingSelectAll = true;
@@ -342,6 +348,15 @@ public partial class MainWindow : System.Windows.Window
     }
 
     private void RefreshPhotos_Click(object sender, RoutedEventArgs e) => RefreshPhotos();
+
+    private void PhotoThumbnail_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: PhotoEntry photo } && photo.Thumbnail is not null)
+        {
+            new PhotoViewerWindow(photo) { Owner = this }.ShowDialog();
+            e.Handled = true;
+        }
+    }
 
     private void SelectAll_Changed(object sender, RoutedEventArgs e)
     {

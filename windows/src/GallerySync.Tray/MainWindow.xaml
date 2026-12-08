@@ -60,7 +60,11 @@
         </Border>
 
         <!-- ============================================================ content -->
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="36,28">
+        <!-- Horizontal scrolling disabled on purpose: with it enabled the
+             content is measured at infinite width and the photo wrap panel
+             lays every card in one endless row. -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Padding="36,28">
             <Grid>
 
                 <!-- ============ status ============ -->
@@ -285,7 +289,9 @@
                                     <StackPanel>
                                         <Border CornerRadius="12" Height="118" Background="{StaticResource ElevatedBrush}"
                                                 ClipToBounds="True">
-                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"
+                                                   Cursor="Hand" MouseLeftButtonUp="PhotoThumbnail_Click"
+                                                   ToolTip="Click to enlarge" />
                                         </Border>
                                         <TextBlock Text="{Binding Name}" Margin="2,8,0,0"
                                                    TextTrimming="CharacterEllipsis" />
