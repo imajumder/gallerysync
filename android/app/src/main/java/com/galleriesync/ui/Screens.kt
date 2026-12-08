@@ -10,27 +10,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,9 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.galleriesync.GallerySyncApp
 import com.galleriesync.core.AuthSession
@@ -60,6 +43,19 @@ import com.galleriesync.queue.QueueStage
 import com.galleriesync.sync.ConnectionProbe
 import com.galleriesync.sync.SessionProvider
 import com.galleriesync.sync.SupabaseApi
+import com.galleriesync.ui.components.Field
+import com.galleriesync.ui.components.InfoCard
+import com.galleriesync.ui.components.ListRow
+import com.galleriesync.ui.components.PrimaryButton
+import com.galleriesync.ui.components.ProgressRing
+import com.galleriesync.ui.components.ScreenScaffold
+import com.galleriesync.ui.components.SecondaryButton
+import com.galleriesync.ui.components.StatusPill
+import com.galleriesync.ui.components.SwitchRow
+import com.galleriesync.ui.components.TextAction
+import com.galleriesync.ui.components.Tone
+import com.galleriesync.ui.components.WarningCard
+import com.galleriesync.work.Quota
 import com.galleriesync.work.SyncScheduling
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,71 +96,71 @@ fun OnboardingScreen(
     val complete = projectUrl.isNotBlank() && publishableKey.isNotBlank() &&
         email.isNotBlank() && password.isNotBlank()
 
-    Screen(title = if (initial?.isComplete == true) "Project settings" else "Connect your project") {
-        Text(
-            "GallerySync uses your own free Supabase project. Paste its URL and publishable " +
-                "key, then the account you created for the phone. Nothing is sent anywhere else.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(16.dp))
-
+    ScreenScaffold(
+        title = if (initial?.isComplete == true) "Project settings" else "Connect your project",
+        subtitle = "Your own free Supabase project. Nothing is sent anywhere else.",
+    ) {
         Field(projectUrl, { projectUrl = it }, "Project URL", "https://abcdefgh.supabase.co")
+        Spacer(Modifier.height(10.dp))
         Field(publishableKey, { publishableKey = it }, "Publishable key", "sb_publishable_…")
+        Spacer(Modifier.height(10.dp))
         Field(email, { email = it }, "Email", "you@example.com")
+        Spacer(Modifier.height(10.dp))
         Field(password, { password = it }, "Password", "", secret = true)
 
         error?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(12.dp))
+            WarningCard(it)
         }
 
         Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                enabled = complete && !busy,
-                onClick = {
-                    busy = true
-                    error = null
+        PrimaryButton(
+            text = if (busy) "Checking…" else "Sign in and save",
+            enabled = complete,
+            busy = busy,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                busy = true
+                error = null
 
-                    val settings = ConnectionSettings(
-                        projectUrl = normaliseUrl(projectUrl),
-                        publishableKey = publishableKey.trim(),
-                        email = email.trim(),
-                        password = password,
-                        deviceId = initial?.deviceId ?: defaultDeviceId(),
-                    )
+                val settings = ConnectionSettings(
+                    projectUrl = normaliseUrl(projectUrl),
+                    publishableKey = publishableKey.trim(),
+                    email = email.trim(),
+                    password = password,
+                    deviceId = initial?.deviceId ?: defaultDeviceId(),
+                )
 
-                    scope.launch {
-                        var api: SupabaseApi? = null
-                        try {
-                            api = SupabaseApi(settings.projectUrl, settings.publishableKey)
-                            // The only honest test of these fields: a real sign-in.
-                            onSaved(settings, api.signIn(settings.email, settings.password))
-                        } catch (failure: StoreFailure) {
-                            error = explain(failure.info.code)
-                        } catch (exception: Exception) {
-                            error = "Could not reach the project. Check the URL and your connection."
-                        } finally {
-                            api?.close()
-                            busy = false
-                        }
+                scope.launch {
+                    var api: SupabaseApi? = null
+                    try {
+                        api = SupabaseApi(settings.projectUrl, settings.publishableKey)
+                        // The only honest test of these fields: a real sign-in.
+                        onSaved(settings, api.signIn(settings.email, settings.password))
+                    } catch (failure: StoreFailure) {
+                        error = explain(failure.info.code)
+                    } catch (exception: Exception) {
+                        error = "Could not reach the project. Check the URL and your connection."
+                    } finally {
+                        api?.close()
+                        busy = false
                     }
-                },
-            ) { Text(if (busy) "Checking…" else "Sign in and save") }
+                }
+            },
+        )
 
-            if (busy) {
-                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onScanQr) { Text("Scan the QR from the Windows app") }
+        Spacer(Modifier.height(4.dp))
+        SecondaryButton(
+            text = "Scan the QR from the Windows app",
+            onClick = onScanQr,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         if (initial?.isComplete == true) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextAction("Cancel", onClick = onCancel)
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             "The key starts with sb_publishable_. A service_role or sb_secret_ key is refused: " +
                 "it would let anyone who reads the app reach every row in the project.",
@@ -183,36 +179,37 @@ fun PermissionsScreen(access: AccessLevel, onChanged: () -> Unit, onContinue: ()
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { onChanged() }
 
-    Screen(title = "Photo access") {
-        Text(
-            "GallerySync only needs to read the photos you already take. It never edits or " +
-                "deletes anything on the phone.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(16.dp))
-
+    ScreenScaffold(
+        title = "Photo access",
+        subtitle = "GallerySync only reads the photos you already take. It never edits or deletes anything on the phone.",
+        step = 1,
+    ) {
         when (access) {
             AccessLevel.FULL -> {
-                Status("Full library access", positive = true)
-                Text(
-                    "New camera photos will be picked up automatically.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                StatusPill("Full library", Tone.SUCCESS)
+                Spacer(Modifier.height(12.dp))
+                Text("New camera photos are picked up automatically.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = onContinue) { Text("Continue") }
+                PrimaryButton("Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth())
             }
 
             AccessLevel.SELECTED -> {
-                Warning(
-                    "Only the photos you selected can be synced. A photo taken later will not " +
-                        "be included, and the app cannot see it at all - not even to tell you it " +
-                        "exists. Choose “Allow all” unless you want to re-pick photos regularly.",
+                StatusPill("Selected photos only", Tone.WARNING)
+                Spacer(Modifier.height(12.dp))
+                WarningCard(
+                    "A photo taken later will not be included, and the app cannot see it at " +
+                        "all - not even to tell you it exists. Choose “Allow all” unless you want " +
+                        "to re-pick photos regularly.",
+                    tone = Tone.WARNING,
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { launcher.launch(requiredPermissions()) }) { Text("Allow all photos") }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onContinue) { Text("Continue with the selection") }
-                TextButton(onClick = { openAppSettings(context) }) { Text("Open app settings") }
+                PrimaryButton(
+                    "Allow all photos",
+                    onClick = { launcher.launch(requiredPermissions()) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextAction("Continue with the selection", onClick = onContinue)
+                TextAction("Open app settings", onClick = { openAppSettings(context) })
                 Text(
                     "Android only offers the photo dialog once per launch; if tapping “Allow all " +
                         "photos” does nothing, change it in app settings.",
@@ -222,11 +219,16 @@ fun PermissionsScreen(access: AccessLevel, onChanged: () -> Unit, onContinue: ()
             }
 
             AccessLevel.NONE -> {
-                Warning("Without photo access there is nothing to sync.")
+                StatusPill("No access", Tone.DANGER)
+                Spacer(Modifier.height(12.dp))
+                Text("Without photo access there is nothing to sync.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { launcher.launch(requiredPermissions()) }) { Text("Grant access") }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { openAppSettings(context) }) { Text("Open app settings") }
+                PrimaryButton(
+                    "Grant access",
+                    onClick = { launcher.launch(requiredPermissions()) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextAction("Open app settings", onClick = { openAppSettings(context) })
             }
         }
     }
@@ -238,44 +240,39 @@ fun PermissionsScreen(access: AccessLevel, onChanged: () -> Unit, onContinue: ()
 fun BatteryScreen(ignoring: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
 
-    Screen(title = "Keep syncing in the background") {
-        Text(
-            "Android stops background work it thinks you are not using. Tell it not to stop " +
-                "GallerySync, otherwise the photo you just took waits until you open the app.",
-            style = MaterialTheme.typography.bodyMedium,
+    ScreenScaffold(
+        title = "Keep syncing",
+        subtitle = "Android stops background work it thinks you are not using. Tell it not to stop GallerySync.",
+        step = 2,
+    ) {
+        StatusPill(
+            if (ignoring) "Battery optimisation is off" else "Battery optimisation is on",
+            if (ignoring) Tone.SUCCESS else Tone.WARNING,
         )
-        Spacer(Modifier.height(16.dp))
-
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Samsung (One UI)", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "1. Settings → Battery → Background usage limits\n" +
-                        "2. Turn off “Put unused apps to sleep”\n" +
-                        "3. Under “Never sleeping apps”, add GallerySync\n" +
-                        "4. Settings → Apps → GallerySync → Battery → Unrestricted\n" +
-                        "5. Turn off “Adaptive battery” if it still gets delayed",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                TextButton(onClick = {
-                    openUrl(context, "https://dontkillmyapp.com/samsung")
-                }) { Text("Other phones: dontkillmyapp.com") }
-            }
-        }
 
         Spacer(Modifier.height(16.dp))
-        if (ignoring) {
-            Status("Battery optimisation is off for GallerySync", positive = true)
-        } else {
-            Warning("Battery optimisation is still on for GallerySync.")
+        InfoCard(title = "Samsung (One UI)") {
+            Text(
+                "1. Settings → Battery → Background usage limits\n" +
+                    "2. Turn off “Put unused apps to sleep”\n" +
+                    "3. Under “Never sleeping apps”, add GallerySync\n" +
+                    "4. Settings → Apps → GallerySync → Battery → Unrestricted\n" +
+                    "5. Turn off “Adaptive battery” if it still gets delayed",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextAction("Other phones: dontkillmyapp.com", onClick = {
+                openUrl(context, "https://dontkillmyapp.com/samsung")
+            })
         }
 
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { openBatterySettings(context) }) { Text("Open battery settings") }
-            TextButton(onClick = onDone) { Text("Done") }
-        }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(20.dp))
+        PrimaryButton(
+            "Open battery settings",
+            onClick = { openBatterySettings(context) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(4.dp))
+        TextAction("Done", onClick = onDone)
         Text(
             "You can change this later; the status screen keeps a reminder while it is on.",
             style = MaterialTheme.typography.bodySmall,
@@ -290,45 +287,50 @@ fun BatteryScreen(ignoring: Boolean, onDone: () -> Unit) {
 fun SettingsScreen(initial: SyncPreferences, onSaved: (SyncPreferences) -> Unit, onCancel: () -> Unit) {
     var preferences by remember { mutableStateOf(initial) }
 
-    Screen(title = "Sync settings") {
-        Toggle("Only sync on Wi-Fi", preferences.wifiOnly) { preferences = preferences.copy(wifiOnly = it) }
-        Toggle("Only sync while charging", preferences.onlyWhileCharging) {
-            preferences = preferences.copy(onlyWhileCharging = it)
+    ScreenScaffold(title = "Sync settings", subtitle = "When and what GallerySync picks up.") {
+        InfoCard(title = "Conditions") {
+            SwitchRow("Only sync on Wi-Fi", preferences.wifiOnly) {
+                preferences = preferences.copy(wifiOnly = it)
+            }
+            SwitchRow("Only sync while charging", preferences.onlyWhileCharging) {
+                preferences = preferences.copy(onlyWhileCharging = it)
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Text("Folders to watch", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "The camera roll is always included. Everything else is opt-in.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Toggle("Screenshots", preferences.includeScreenshots) {
-            preferences = preferences.copy(includeScreenshots = it)
-        }
-        Toggle("WhatsApp images", preferences.includeWhatsApp) {
-            preferences = preferences.copy(includeWhatsApp = it)
-        }
-        Toggle("Downloads", preferences.includeDownloads) {
-            preferences = preferences.copy(includeDownloads = it)
+        Spacer(Modifier.height(12.dp))
+        InfoCard(title = "Folders") {
+            Text(
+                "The camera roll is always included. Everything else is opt-in.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow("Screenshots", preferences.includeScreenshots) {
+                preferences = preferences.copy(includeScreenshots = it)
+            }
+            SwitchRow("WhatsApp images", preferences.includeWhatsApp) {
+                preferences = preferences.copy(includeWhatsApp = it)
+            }
+            SwitchRow("Downloads", preferences.includeDownloads) {
+                preferences = preferences.copy(includeDownloads = it)
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Toggle("Include photos from before setup", preferences.backfillBeforeSetup) {
-            preferences = preferences.copy(backfillBeforeSetup = it)
+        Spacer(Modifier.height(12.dp))
+        InfoCard(title = "History") {
+            SwitchRow("Include photos from before setup", preferences.backfillBeforeSetup) {
+                preferences = preferences.copy(backfillBeforeSetup = it)
+            }
+            Text(
+                "Off by default: only photos taken after setup sync. Turning it on rescans " +
+                    "the library from the beginning (already-synced photos are deduplicated by hash).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text(
-            "Off by default: only photos taken after setup sync. Turning it on rescans the " +
-                "library from the beginning (already-synced photos are deduplicated by hash).",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
         Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onSaved(preferences) }) { Text("Save") }
-            TextButton(onClick = onCancel) { Text("Cancel") }
-        }
+        PrimaryButton("Save", onClick = { onSaved(preferences) }, modifier = Modifier.fillMaxWidth())
+        TextAction("Cancel", onClick = onCancel)
     }
 }
 
@@ -369,102 +371,110 @@ fun StatusScreen(
 
     fun count(stage: String) = counts[stage] ?: 0
 
-    Screen(title = "GallerySync") {
-        statusLine(settings, access)
+    val quotaTone = when {
+        usage >= Quota.CAPACITY * 90 / 100 -> Tone.DANGER
+        usage >= Quota.CAPACITY * 70 / 100 -> Tone.WARNING
+        else -> Tone.ACCENT
+    }
+
+    ScreenScaffold(
+        title = "GallerySync",
+        subtitle = buildString {
+            append(settings?.projectUrl?.removePrefix("https://")?.removeSuffix("/") ?: "Not connected")
+            if (!settings?.email.isNullOrBlank()) append("\n").append(settings.email)
+        },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusPill(
+                when (access) {
+                    AccessLevel.FULL -> "Full library"
+                    AccessLevel.SELECTED -> "Selected photos"
+                    AccessLevel.NONE -> "No access"
+                },
+                when (access) {
+                    AccessLevel.FULL -> Tone.SUCCESS
+                    AccessLevel.SELECTED -> Tone.WARNING
+                    AccessLevel.NONE -> Tone.DANGER
+                },
+            )
+            if (optimised) StatusPill("Battery optimisation on", Tone.WARNING)
+        }
 
         Spacer(Modifier.height(16.dp))
-        Card {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CountRow("Queued on the phone", count(QueueStage.LOCAL))
-                CountRow("Ready to upload", count(QueueStage.PENDING))
-                CountRow("Uploaded, waiting for the laptop", count(QueueStage.UPLOADED))
-                CountRow("Synced (laptop has them)", count(QueueStage.SYNCED))
-                CountRow("Skipped", count(QueueStage.SKIPPED))
-                CountRow("Failed (will be retried)", failedRows)
-                CountRow("Cloud buffer used", 0, detail = formatBytes(usage.toLong().coerceAtLeast(0)))
+        InfoCard {
+            ProgressRing(
+                fraction = usage.coerceAtLeast(0).toFloat() / Quota.CAPACITY,
+                center = "${Quota.percent(usage.toLong().coerceAtLeast(0))}%",
+                caption = "Cloud buffer",
+                tone = quotaTone,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                lastRunLine(last),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (requestedAt > 0 && (last?.finishedAtMs ?: 0L) < requestedAt) {
+                Text(
+                    "Sync requested - waiting for the run to finish.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            probe?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        if (last?.code == ErrorCodes.PROJECT_PAUSED) {
+            Spacer(Modifier.height(12.dp))
+            WarningCard(
+                "The project looks paused. Open the Supabase dashboard, press “Resume project”, then sync now.",
+                tone = Tone.WARNING,
+            )
         }
 
         if (access == AccessLevel.SELECTED) {
-            Spacer(Modifier.height(16.dp))
-            Warning(
+            Spacer(Modifier.height(12.dp))
+            WarningCard(
                 "Selected photos only: photos taken from now on are invisible to the app, so " +
                     "they will not sync until you re-pick them.",
-            )
-        }
-
-        if (optimised) {
-            Spacer(Modifier.height(16.dp))
-            Warning(
-                "Battery optimisation is on for GallerySync. Background sync may be delayed " +
-                    "until you open the app.",
+                tone = Tone.WARNING,
             )
         }
 
         Spacer(Modifier.height(16.dp))
-        val entry = last
-        Text(
-            when {
-                entry == null -> "No run has finished yet."
-                entry.code == ErrorCodes.PROJECT_PAUSED ->
-                    "Last run ${ago(entry.finishedAtMs)}: the project looks paused. Open the " +
-                        "Supabase dashboard, press “Resume project”, then sync now."
-
-                entry.code == ErrorCodes.STORAGE_QUOTA ->
-                    "Last run ${ago(entry.finishedAtMs)}: the cloud buffer is almost full. " +
-                        "The laptop has to sync before more photos can go up."
-
-                entry.code != null ->
-                    "Last run ${ago(entry.finishedAtMs)}: ${explain(entry.code)} (${entry.code})" +
-                        if (entry.retried) " It will be retried automatically." else ""
-
-                else -> buildString {
-                    append("Last run ${ago(entry.finishedAtMs)}: ${entry.uploaded} uploaded")
-                    if (entry.failed > 0) append(", ${entry.failed} could not be sent")
-                    if (entry.skipped > 0) append(", ${entry.skipped} skipped")
-                    append(if (entry.retried) "; more to come automatically." else ".")
-                }
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
-
-        probe?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, style = MaterialTheme.typography.bodySmall)
+        InfoCard(title = "Queue") {
+            ListRow("On the phone", count(QueueStage.LOCAL).toString())
+            ListRow("Ready to upload", count(QueueStage.PENDING).toString())
+            ListRow("Waiting for the laptop", count(QueueStage.UPLOADED).toString())
+            ListRow("Synced", count(QueueStage.SYNCED).toString())
+            ListRow("Skipped", count(QueueStage.SKIPPED).toString())
+            ListRow("Failed (will retry)", failedRows.toString())
         }
 
         Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    SyncScheduling.runNow(context, app.settings.load())
-                    requestedAt = System.currentTimeMillis()
-                },
-            ) { Text("Sync now") }
-            TextButton(onClick = onOpenSettings) { Text("Sync settings") }
-        }
+        PrimaryButton(
+            "Sync now",
+            onClick = {
+                SyncScheduling.runNow(context, app.settings.load())
+                requestedAt = System.currentTimeMillis()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-        // The run is queued, not started: without this the button looks inert.
-        if (requestedAt > 0 && (last?.finishedAtMs ?: 0L) < requestedAt) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Sync requested - waiting for the run to finish.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onEditProject) { Text("Project settings") }
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextAction("Sync settings", onClick = onOpenSettings)
+            TextAction("Project", onClick = onEditProject)
             if (access != AccessLevel.FULL) {
-                TextButton(onClick = onOpenPermissions) { Text("Change photo access") }
+                TextAction("Photo access", onClick = onOpenPermissions)
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextAction(
+                "Test the connection",
                 enabled = settings?.isComplete == true,
                 onClick = {
                     probe = "Testing upload, read and delete…"
@@ -483,124 +493,37 @@ fun StatusScreen(
                         }
                     }
                 },
-            ) { Text("Test the connection") }
-
-            TextButton(onClick = {
+            )
+            TextAction("Export log", onClick = {
                 val share = Intent(Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, app.runLog.exportText())
                 context.startActivity(Intent.createChooser(share, "Export the GallerySync log"))
-            }) { Text("Export log") }
+            })
         }
     }
 }
 
-// --- shared pieces ------------------------------------------------------------------------------
+/** The last run in one sentence; the code is the cause, the sentence is the meaning. */
+private fun lastRunLine(entry: RunLog.Entry?): String {
+    if (entry == null) return "No run has finished yet."
 
-@Composable
-private fun Screen(title: String, content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            // The app targets API 37 and draws edge to edge: without this the
-            // title sits under the clock and the keyboard covers the password.
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(16.dp))
-        content()
+    val whenText = ago(entry.finishedAtMs)
+    return when {
+        entry.code == ErrorCodes.STORAGE_QUOTA ->
+            "Last run $whenText: the cloud buffer is almost full. The laptop has to sync first."
+
+        entry.code != null ->
+            "Last run $whenText: ${explain(entry.code)} (${entry.code})" +
+                if (entry.retried) " It will be retried automatically." else ""
+
+        else -> buildString {
+            append("Last run $whenText: ${entry.uploaded} uploaded")
+            if (entry.failed > 0) append(", ${entry.failed} could not be sent")
+            if (entry.skipped > 0) append(", ${entry.skipped} skipped")
+            append(if (entry.retried) "; more to come automatically." else ".")
+        }
     }
-}
-
-@Composable
-private fun Field(
-    value: String,
-    onChange: (String) -> Unit,
-    label: String,
-    placeholder: String,
-    secret: Boolean = false,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        placeholder = { if (placeholder.isNotEmpty()) Text(placeholder) },
-        singleLine = true,
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
-    )
-}
-
-@Composable
-private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun Warning(text: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-        Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun Status(text: String, positive: Boolean) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (positive) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
-        ),
-    ) {
-        Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun CountRow(label: String, value: Int, detail: String? = null) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Text(detail ?: value.toString(), style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable
-private fun statusLine(settings: ConnectionSettings?, access: AccessLevel) {
-    val project = settings?.projectUrl?.removePrefix("https://")?.removeSuffix("/") ?: "not configured"
-    Text(
-        buildString {
-            append(project)
-            append("\n")
-            append(settings?.email.orEmpty())
-            append("\n")
-            append(
-                when (access) {
-                    AccessLevel.FULL -> "Photo access: full library"
-                    AccessLevel.SELECTED -> "Photo access: selected photos"
-                    AccessLevel.NONE -> "Photo access: none"
-                },
-            )
-        },
-        style = MaterialTheme.typography.bodyMedium,
-    )
 }
 
 // --- device facts -------------------------------------------------------------------------------
@@ -612,6 +535,7 @@ internal fun requiredPermissions(): Array<String> {
             Manifest.permission.READ_MEDIA_IMAGES,
             Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
         )
+
         Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
         else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
@@ -695,11 +619,4 @@ private fun ago(atMs: Long): String {
     return Instant.ofEpochMilli(atMs)
         .atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM HH:mm"))
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes < 0 -> "unknown"
-    bytes < 1024 * 1024 -> "${bytes / 1024} KiB"
-    bytes < 1024L * 1024 * 1024 -> String.format("%.1f MiB", bytes / (1024.0 * 1024.0))
-    else -> String.format("%.2f GiB", bytes / (1024.0 * 1024 * 1024))
 }

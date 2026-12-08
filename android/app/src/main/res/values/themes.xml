@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Compose draws the UI; the XML theme only owns the window before the
-         first frame and the no-action-bar chrome. -->
-    <style name="Theme.GallerySync" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+    <!-- Compose draws the UI; the XML theme owns the window before the first
+         frame. Dark from the first pixel: a white flash before a dark app is
+         the one thing a splash screen must never do. -->
+    <style name="Theme.GallerySync" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/gs_canvas</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

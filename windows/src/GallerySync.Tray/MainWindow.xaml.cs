@@ -2,20 +2,15 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using GallerySync.Core;
 
 namespace GallerySync.Tray;
 
 public partial class MainWindow : System.Windows.Window
 {
-    private static readonly (string Label, int Seconds)[] Intervals =
-    [
-        ("every minute", 60),
-        ("every 5 minutes", 300),
-        ("every 15 minutes", 900),
-        ("every hour", 3600),
-    ];
-
     private readonly SettingsStore _settingsStore = new();
     private AppSettings? _settings;
     private CancellationTokenSource? _running;
@@ -23,9 +18,6 @@ public partial class MainWindow : System.Windows.Window
     public MainWindow()
     {
         InitializeComponent();
-
-        PollBox.ItemsSource = Intervals.Select(interval => interval.Label).ToArray();
-        PollBox.SelectedIndex = 1;
 
         _settings = _settingsStore.Load();
         if (_settings is not null)
@@ -47,14 +39,22 @@ public partial class MainWindow : System.Windows.Window
 
         Log($"Settings file: {_settingsStore.FilePath}");
         Log("Checking for photos on a timer; the tray menu can start one at any time.");
-        Log($"Autostart: {(Autostart.IsEnabled() ? "on" : "off")} — {Autostart.ExecutablePath}");
+        Log($"Autostart: {(Autostart.IsEnabled() ? "on" : "off")} - {Autostart.ExecutablePath}");
+
+        UpdateHeader();
     }
 
-    /// <summary>Current interval for the scheduler: whatever the box shows, saved or not.</summary>
-    public TimeSpan PollInterval =>
-        TimeSpan.FromSeconds(Intervals[Math.Clamp(PollBox.SelectedIndex, 0, Intervals.Length - 1)].Seconds);
+    /// <summary>Current interval for the scheduler: whatever the pills show, saved or not.</summary>
+    public TimeSpan PollInterval => TimeSpan.FromSeconds(SelectedIntervalSeconds());
 
     public void LogLine(string message) => Log(message);
+
+    private int SelectedIntervalSeconds() =>
+        new[] { Poll1, Poll5, Poll15, Poll60 }
+            .Where(radio => radio.IsChecked == true)
+            .Select(radio => int.Parse((string)radio.Tag))
+            .DefaultIfEmpty(300)
+            .First();
 
     private void Fill(AppSettings settings)
     {
@@ -63,8 +63,12 @@ public partial class MainWindow : System.Windows.Window
         EmailBox.Text = settings.Email;
         DestinationBox.Text = settings.DestinationRoot;
 
-        var index = Array.FindIndex(Intervals, interval => interval.Seconds == settings.PollIntervalSeconds);
-        PollBox.SelectedIndex = index >= 0 ? index : 1;
+        var interval = Math.Clamp(settings.PollIntervalSeconds, 60, 3600);
+        foreach (var radio in new[] { Poll1, Poll5, Poll15, Poll60 })
+        {
+            radio.IsChecked = int.Parse((string)radio.Tag) == interval;
+        }
+
         AutostartBox.IsChecked = settings.Autostart;
 
         try
@@ -73,7 +77,8 @@ public partial class MainWindow : System.Windows.Window
         }
         catch (Exception exception)
         {
-            // A blob from another Windows profile cannot be read here: ask again, do not crash.
+            // A blob from another Windows profile cannot be read here: ask
+            // again, do not crash.
             Log("The stored password could not be read on this account: " + exception.Message);
         }
     }
@@ -81,7 +86,6 @@ public partial class MainWindow : System.Windows.Window
     private bool TryRead(out AppSettings settings)
     {
         var password = PasswordBox.Password;
-        var interval = Intervals[Math.Clamp(PollBox.SelectedIndex, 0, Intervals.Length - 1)].Seconds;
 
         settings = new AppSettings
         {
@@ -90,7 +94,7 @@ public partial class MainWindow : System.Windows.Window
             Email = EmailBox.Text.Trim(),
             DestinationRoot = DestinationBox.Text.Trim(),
             ProtectedPassword = password.Length > 0 ? SettingsStore.ProtectPassword(password) : string.Empty,
-            PollIntervalSeconds = interval,
+            PollIntervalSeconds = SelectedIntervalSeconds(),
             Autostart = AutostartBox.IsChecked == true,
         };
 
@@ -139,10 +143,13 @@ public partial class MainWindow : System.Windows.Window
             Log($"Signed in as {candidate.Email}; owner {client.UserId}");
             Log($"Saved to {_settingsStore.FilePath} (password sealed with DPAPI)");
             Log($"Autostart: {(candidate.Autostart ? "on" : "off")}, checking {candidate.PollInterval.TotalMinutes:F0} minute(s)");
+
+            UpdateHeader();
+            RefreshPairing();
         }
         catch (Exception exception)
         {
-            Log("Could not sign in — " + ErrorClassifier.Describe(exception));
+            Log("Could not sign in - " + ErrorClassifier.Describe(exception));
         }
         finally
         {
@@ -152,12 +159,6 @@ public partial class MainWindow : System.Windows.Window
 
     private void Sync_Click(object sender, RoutedEventArgs e) => _ = SyncNowAsync();
 
-    private void Pairing_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryRead(out var candidate)) return;
-        new PairingWindow(candidate) { Owner = this }.ShowDialog();
-    }
-
     internal async Task<SyncOutcome> SyncNowAsync()
     {
         if (_running is not null) return SyncOutcome.Skipped("syncing");
@@ -165,6 +166,7 @@ public partial class MainWindow : System.Windows.Window
 
         _running = new CancellationTokenSource();
         SyncButton.IsEnabled = false;
+        StatusLine.Text = "Syncing…";
 
         try
         {
@@ -174,11 +176,15 @@ public partial class MainWindow : System.Windows.Window
             var engine = new SyncEngine(client, candidate.DestinationRoot, Log);
             var report = await engine.RunOnceAsync(_running.Token);
 
-            Log($"Finished — {report.Summary}");
+            Log($"Finished - {report.Summary}");
             foreach (var problem in report.Problems)
             {
                 Log("Problem: " + problem);
             }
+
+            StatusLine.Text = report.Ok
+                ? $"Synced at {DateTime.Now:HH:mm} - {report.Summary}"
+                : $"Synced with problems at {DateTime.Now:HH:mm} - {report.Summary}";
 
             // The password was proven to work, so remember it for the tray and the next start.
             _settingsStore.Save(candidate);
@@ -189,22 +195,26 @@ public partial class MainWindow : System.Windows.Window
         }
         catch (StoreException exception) when (exception.Code == ErrorCodes.ProjectPaused)
         {
-            Log("The project looks paused — Dashboard → Settings → Resume project, then it will retry.");
+            Log("The project looks paused - Dashboard → Settings → Resume project, then it will retry.");
+            StatusLine.Text = "The project looks paused. Resume it in the Supabase dashboard.";
             return new SyncOutcome(true, false, "project paused", true, true);
         }
         catch (StoreException exception) when (exception.Code == ErrorCodes.Unreachable)
         {
-            Log("Cannot reach the project — offline, or the project is down. Will retry.");
+            Log("Cannot reach the project - offline, or the project is down. Will retry.");
+            StatusLine.Text = "Cannot reach the project - offline, or the project is down.";
             return new SyncOutcome(true, false, "offline", true, false);
         }
         catch (StoreException exception) when (exception.Code is ErrorCodes.AuthInvalid or ErrorCodes.AuthExpired)
         {
-            Log("Sign-in failed — open GallerySync and check the email and password.");
+            Log("Sign-in failed - open GallerySync and check the email and password.");
+            StatusLine.Text = "Sign-in failed. Check the email and password on the Project page.";
             return new SyncOutcome(true, false, "sign in needed", false, false);
         }
         catch (Exception exception)
         {
-            Log("Sync failed — " + ErrorClassifier.Describe(exception));
+            Log("Sync failed - " + ErrorClassifier.Describe(exception));
+            StatusLine.Text = "Sync failed: " + ErrorClassifier.Describe(exception);
             return new SyncOutcome(true, false, "error", true, false);
         }
         finally
@@ -214,6 +224,80 @@ public partial class MainWindow : System.Windows.Window
             SyncButton.IsEnabled = true;
         }
     }
+
+    // ---------------------------------------------------------------- navigation
+
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        // Fires once during InitializeComponent, before the pages exist.
+        if (StatusPage is null || sender is not System.Windows.Controls.RadioButton item) return;
+
+        var tag = item.Tag as string ?? "Status";
+        StatusPage.Visibility = tag == "Status" ? Visibility.Visible : Visibility.Collapsed;
+        SyncPage.Visibility = tag == "Sync" ? Visibility.Visible : Visibility.Collapsed;
+        ProjectPage.Visibility = tag == "Project" ? Visibility.Visible : Visibility.Collapsed;
+        PairingPage.Visibility = tag == "Pairing" ? Visibility.Visible : Visibility.Collapsed;
+
+        if (tag == "Pairing") RefreshPairing();
+        if (tag == "Status") UpdateHeader();
+    }
+
+    private void GoToSync_Click(object sender, RoutedEventArgs e) => NavSync.IsChecked = true;
+
+    private void PairingRefresh_Click(object sender, RoutedEventArgs e) => RefreshPairing();
+
+    /// <summary>The header line and pill, from what is actually saved - not from the form.</summary>
+    private void UpdateHeader()
+    {
+        var connected = _settings is not null;
+
+        StatusSubtitle.Text = connected
+            ? $"{_settings!.ProjectUrl}\n{_settings.Email}"
+            : "Not connected - open Project to set up your Supabase project.";
+
+        ConnectionPill.Style = (Style)FindResource(connected ? "PillSuccess" : "PillNeutral");
+        ConnectionPillText.Text = connected ? "Connected" : "Not connected";
+        ConnectionPillText.Foreground =
+            (System.Windows.Media.Brush)FindResource(connected ? "SuccessBrush" : "MutedBrush");
+    }
+
+    /// <summary>The QR carries URL, key and email - never the password.</summary>
+    private void RefreshPairing()
+    {
+        var url = UrlBox.Text.Trim();
+        var key = KeyBox.Text.Trim();
+        var email = EmailBox.Text.Trim();
+
+        if (url.Length == 0 || key.Length == 0 || email.Length == 0)
+        {
+            QrImage.Source = null;
+            PairingDetail.Text = "Fill in the project URL, key and email on the Project page first.";
+            return;
+        }
+
+        var payload = PairingPayload.FromSettings(new AppSettings
+        {
+            ProjectUrl = url,
+            PublishableKey = key,
+            Email = email,
+        });
+
+        var png = PairingQr.Png(payload);
+        var image = new BitmapImage();
+        using (var stream = new MemoryStream(png))
+        {
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+        }
+        image.Freeze();
+
+        QrImage.Source = image;
+        PairingDetail.Text = $"{email}\n{url}";
+    }
+
+    // --------------------------------------------------------------------- log
 
     private void Log(string message)
     {

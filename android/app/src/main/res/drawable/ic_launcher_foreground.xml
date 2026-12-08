@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The GallerySync mark on the 108dp adaptive canvas: a photo card with a sun and
+  a mountain, a second card behind it, and a sync arc. The same geometry is drawn
+  into the Windows .ico and the legacy mipmaps by windows/tools/GallerySync.IconGen.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- the card behind -->
+    <path
+        android:fillColor="#2A2A55"
+        android:pathData="M47,25 L71,25 A12,12 0 0 1 83,37 L83,61 A12,12 0 0 1 71,73 L47,73 A12,12 0 0 1 35,61 L35,37 A12,12 0 0 1 47,25 Z" />
+
+    <!-- the photo card -->
+    <path
+        android:fillColor="#8B8CF8"
+        android:pathData="M42,30 L66,30 A12,12 0 0 1 78,42 L78,66 A12,12 0 0 1 66,78 L42,78 A12,12 0 0 1 30,66 L30,42 A12,12 0 0 1 42,30 Z" />
+
+    <!-- everything below is cut out of the card in the canvas colour -->
+    <group>
+        <clip-path
+            android:pathData="M42,30 L66,30 A12,12 0 0 1 78,42 L78,66 A12,12 0 0 1 66,78 L42,78 A12,12 0 0 1 30,66 L30,42 A12,12 0 0 1 42,30 Z" />
+
+        <path
+            android:fillColor="#111114"
+            android:pathData="M44.4,44.4 m-5.9,0 a5.9,5.9 0 1,0 11.8,0 a5.9,5.9 0 1,0 -11.8,0" />
+
+        <path
+            android:fillColor="#111114"
+            android:pathData="M29,79 L45.6,56.4 L55.6,68.2 L63,60.8 L79,79 Z" />
+    </group>
+
+    <!-- the sync arc, with its arrowhead -->
+    <path
+        android:strokeColor="#F2F2F4"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:pathData="M75.2,32.8 A30,30 0 1 1 32.8,32.8" />
+    <path
+        android:fillColor="#F2F2F4"
+        android:pathData="M32.8,32.8 L27.1,38.5 L31.4,42.9 Z" />
+</vector>

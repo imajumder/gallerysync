@@ -4,6 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -13,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.galleriesync.GallerySyncApp
 import com.galleriesync.data.ConnectionSettings
@@ -20,6 +30,8 @@ import com.galleriesync.data.Watermark
 import com.galleriesync.media.AccessLevel
 import com.galleriesync.media.MediaStoreSource
 import com.galleriesync.pairing.PairingPayload
+import com.galleriesync.ui.theme.GallerySyncTheme
+import com.galleriesync.ui.theme.Motion
 
 /**
  * One activity, a handful of screens, and no navigation library: setup is a
@@ -39,10 +51,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         setContent {
-            MaterialTheme {
-                Surface(color = MaterialTheme.colorScheme.background) {
+            GallerySyncTheme {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     GallerySyncRoot(activity = this, resumeCount = resumeCount.intValue)
                 }
             }
@@ -96,73 +109,90 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
         return
     }
 
-    when (step) {
-        Step.ONBOARDING -> OnboardingScreen(
-            initial = settings,
-            scanned = scanned,
-            onScanQr = { scanning = true },
-            onSaved = { saved, session ->
-                app.forgetProject()
-                app.credentials.save(saved)
-                app.session.save(session)
-                settings = saved
-                access = MediaStoreSource(context).accessLevel()
-                optimised = !isIgnoringBatteryOptimizations(context)
-                app.startSyncIfReady()
-                step = when {
-                    access == AccessLevel.NONE -> Step.PERMISSIONS
-                    !app.setup.batteryAcknowledged && optimised -> Step.BATTERY
-                    else -> Step.STATUS
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            val enter = fadeIn(tween(Motion.STANDARD_MS, easing = Motion.easing)) +
+                slideInHorizontally(tween(Motion.STANDARD_MS, easing = Motion.easing)) {
+                    if (forward) it / 2 else -it / 2
                 }
-            },
-            onCancel = { if (settings?.isComplete == true) step = Step.STATUS },
-        )
-
-        Step.PERMISSIONS -> PermissionsScreen(
-            access = access,
-            onChanged = {
-                access = MediaStoreSource(context).accessLevel()
-                app.startSyncIfReady()
-            },
-            onContinue = {
-                step = if (!app.setup.batteryAcknowledged && optimised) Step.BATTERY else Step.STATUS
-            },
-        )
-
-        Step.BATTERY -> BatteryScreen(
-            // Passed in rather than remembered here: the user changes this in
-            // system Settings, and the only signal that it happened is onResume.
-            ignoring = !optimised,
-            onDone = {
-                app.setup.batteryAcknowledged = true
-                step = Step.STATUS
-            },
-        )
-
-        Step.SETTINGS -> SettingsScreen(
-            initial = app.settings.load(),
-            onSaved = { preferences ->
-                val before = app.settings.load()
-                app.settings.save(preferences)
-                // Turning backfill on means scanning from the beginning; the
-                // queue dedupes by hash, so nothing already sent is re-sent.
-                if (!before.backfillBeforeSetup && preferences.backfillBeforeSetup) {
-                    app.watermark.set(Watermark())
+            val exit = fadeOut(tween(Motion.FAST_MS)) +
+                slideOutHorizontally(tween(Motion.STANDARD_MS, easing = Motion.easing)) {
+                    if (forward) -it / 2 else it / 2
                 }
-                app.startSyncIfReady()
-                step = Step.STATUS
-            },
-            onCancel = { step = Step.STATUS },
-        )
+            enter togetherWith exit
+        },
+        label = "step",
+    ) { current ->
+        when (current) {
+            Step.ONBOARDING -> OnboardingScreen(
+                initial = settings,
+                scanned = scanned,
+                onScanQr = { scanning = true },
+                onSaved = { saved, session ->
+                    app.forgetProject()
+                    app.credentials.save(saved)
+                    app.session.save(session)
+                    settings = saved
+                    access = MediaStoreSource(context).accessLevel()
+                    optimised = !isIgnoringBatteryOptimizations(context)
+                    app.startSyncIfReady()
+                    step = when {
+                        access == AccessLevel.NONE -> Step.PERMISSIONS
+                        !app.setup.batteryAcknowledged && optimised -> Step.BATTERY
+                        else -> Step.STATUS
+                    }
+                },
+                onCancel = { if (settings?.isComplete == true) step = Step.STATUS },
+            )
 
-        Step.STATUS -> StatusScreen(
-            app = app,
-            access = access,
-            optimised = optimised,
-            onEditProject = { step = Step.ONBOARDING },
-            onOpenPermissions = { step = Step.PERMISSIONS },
-            onOpenSettings = { step = Step.SETTINGS },
-        )
+            Step.PERMISSIONS -> PermissionsScreen(
+                access = access,
+                onChanged = {
+                    access = MediaStoreSource(context).accessLevel()
+                    app.startSyncIfReady()
+                },
+                onContinue = {
+                    step = if (!app.setup.batteryAcknowledged && optimised) Step.BATTERY else Step.STATUS
+                },
+            )
+
+            Step.BATTERY -> BatteryScreen(
+                // Passed in rather than remembered here: the user changes this
+                // in system Settings, and the only signal is onResume.
+                ignoring = !optimised,
+                onDone = {
+                    app.setup.batteryAcknowledged = true
+                    step = Step.STATUS
+                },
+            )
+
+            Step.SETTINGS -> SettingsScreen(
+                initial = app.settings.load(),
+                onSaved = { preferences ->
+                    val before = app.settings.load()
+                    app.settings.save(preferences)
+                    // Turning backfill on means scanning from the beginning;
+                    // the queue dedupes by hash, so nothing is re-sent.
+                    if (!before.backfillBeforeSetup && preferences.backfillBeforeSetup) {
+                        app.watermark.set(Watermark())
+                    }
+                    app.startSyncIfReady()
+                    step = Step.STATUS
+                },
+                onCancel = { step = Step.STATUS },
+            )
+
+            Step.STATUS -> StatusScreen(
+                app = app,
+                access = access,
+                optimised = optimised,
+                onEditProject = { step = Step.ONBOARDING },
+                onOpenPermissions = { step = Step.PERMISSIONS },
+                onOpenSettings = { step = Step.SETTINGS },
+            )
+        }
     }
 }
 

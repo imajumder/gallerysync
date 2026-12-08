@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ shows a splash by default: make it the app's own dark canvas
+         and its own icon instead of a white flash with the default glyph. -->
+    <style name="Theme.GallerySync" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/gs_canvas</item>
+        <item name="android:windowSplashScreenBackground">@color/gs_canvas</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

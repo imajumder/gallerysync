@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches ui/theme/Color.kt: Canvas and Accent. -->
+    <color name="gs_canvas">#111114</color>
+    <color name="gs_surface">#1A1A1F</color>
+    <color name="gs_accent">#8B8CF8</color>
+    <color name="ic_launcher_background">#111114</color>
+</resources>
