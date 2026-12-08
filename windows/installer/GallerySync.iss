@@ -13,7 +13,7 @@
 #define AppName "GallerySync"
 ; The release workflow overrides this from the git tag: ISCC /DAppVersion=0.1.0
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.1.1"
 #endif
 #define AppExe "GallerySync.Tray.exe"
 

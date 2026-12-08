@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.galleriesync.BuildConfig
 import com.galleriesync.R
 import com.galleriesync.ui.theme.GalleryColors
 import com.galleriesync.ui.theme.Motion
@@ -164,8 +165,9 @@ fun BrandHeader(action: (@Composable () -> Unit)? = null) {
                 .padding(start = 10.dp),
         ) {
             Text("GallerySync", style = MaterialTheme.typography.titleMedium)
+            // From the build, never typed by hand: the header cannot drift from the APK.
             Text(
-                "v0.1.0",
+                "v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
