@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -206,6 +207,17 @@ public partial class MainWindow : System.Windows.Window
                 ? $"Synced at {DateTime.Now:HH:mm} - {report.Summary}"
                 : $"Synced with problems at {DateTime.Now:HH:mm} - {report.Summary}";
 
+            // The snapshot is the status page's whole point: after this run,
+            // how much is where. A failed read must not fail the sync.
+            try
+            {
+                UpdateStats(await client.SnapshotAsync(_running.Token));
+            }
+            catch (Exception exception) when (exception is StoreException or HttpRequestException or OperationCanceledException)
+            {
+                Log("Could not read the queue counts: " + ErrorClassifier.Describe(exception));
+            }
+
             // The password was proven to work, so remember it for the tray and the next start.
             _settingsStore.Save(candidate);
             _settings = candidate;
@@ -287,7 +299,40 @@ public partial class MainWindow : System.Windows.Window
 
     private void GoToSync_Click(object sender, RoutedEventArgs e) => NavSync.IsChecked = true;
 
+    private void GoToProject_Click(object sender, RoutedEventArgs e) => NavProject.IsChecked = true;
+
     private void PairingRefresh_Click(object sender, RoutedEventArgs e) => RefreshPairing();
+
+    private void ActivityToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var showing = ActivityCard.Visibility == Visibility.Visible;
+        ActivityCard.Visibility = showing ? Visibility.Collapsed : Visibility.Visible;
+        ActivityToggle.Content = showing ? "Show activity" : "Hide activity";
+    }
+
+    /// <summary>Fills the four tiles and the buffer bar from one server snapshot.</summary>
+    private void UpdateStats(QueueSnapshot snapshot)
+    {
+        PendingTile.Text = snapshot.Pending.ToString();
+        WaitingTile.Text = snapshot.Waiting.ToString();
+        SyncedTile.Text = snapshot.Purged.ToString();
+        BufferTile.Text = $"{snapshot.BufferFraction * 100:F0}%";
+
+        BufferCaption.Text = $"{FormatBytes(snapshot.BufferBytes)} of 1 GB";
+        BufferFillColumn.Width = new GridLength(snapshot.BufferFraction, GridUnitType.Star);
+        BufferRestColumn.Width = new GridLength(1 - snapshot.BufferFraction, GridUnitType.Star);
+
+        SidebarCountText.Text = snapshot.Purged == 1
+            ? "1 photo synced"
+            : $"{snapshot.Purged} photos synced";
+    }
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 * 1024 => $"{bytes / 1024} KiB",
+        < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):F1} MiB",
+        _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB",
+    };
 
     /// <summary>The header line and pill, from what is actually saved - not from the form.</summary>
     private void UpdateHeader()
@@ -301,6 +346,10 @@ public partial class MainWindow : System.Windows.Window
         ConnectionPill.Style = (Style)FindResource(connected ? "PillSuccess" : "PillNeutral");
         ConnectionPillText.Text = connected ? "Connected" : "Not connected";
         ConnectionPillText.Foreground =
+            (System.Windows.Media.Brush)FindResource(connected ? "SuccessBrush" : "MutedBrush");
+
+        SidebarStatusText.Text = connected ? "Connected" : "Not connected";
+        SidebarDot.Fill =
             (System.Windows.Media.Brush)FindResource(connected ? "SuccessBrush" : "MutedBrush");
     }
 

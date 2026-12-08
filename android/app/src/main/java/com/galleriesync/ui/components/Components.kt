@@ -85,6 +85,7 @@ fun ScreenScaffold(
     onBack: (() -> Unit)? = null,
     step: Int? = null,
     steps: Int = 4,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -94,7 +95,7 @@ fun ScreenScaffold(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 20.dp),
     ) {
-        AppHeader(title = title, subtitle = subtitle, onBack = onBack)
+        AppHeader(title = title, subtitle = subtitle, onBack = onBack, action = action)
         if (step != null) {
             Spacer(Modifier.height(16.dp))
             StepDots(current = step, total = steps)
@@ -106,20 +107,30 @@ fun ScreenScaffold(
 }
 
 @Composable
-fun AppHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null) {
+fun AppHeader(
+    title: String,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
+) {
     Column {
         if (onBack != null) {
             TextAction("← Back", onClick = onBack)
             Spacer(Modifier.height(8.dp))
         }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        if (!subtitle.isNullOrBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.headlineMedium)
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            action?.invoke()
         }
     }
 }
@@ -161,6 +172,7 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     busy: Boolean = false,
+    compact: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -175,7 +187,7 @@ fun PrimaryButton(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
         ),
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(if (compact) 40.dp else 52.dp),
     ) {
         if (busy) {
             CircularProgressIndicator(
@@ -396,6 +408,67 @@ fun ProgressRing(fraction: Float, center: String, caption: String, tone: Tone, m
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+// --- dashboard pieces ---------------------------------------------------------------------------
+
+/** One number with a quiet label: the dashboard's unit. */
+@Composable
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tone: Tone = Tone.NEUTRAL) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(value, style = MaterialTheme.typography.headlineSmall, color = tone.color())
+        }
+    }
+}
+
+/** A 2x2 dashboard grid that keeps the tiles the same size. */
+@Composable
+fun StatGrid(tiles: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (label, value) ->
+                    StatTile(label, value, Modifier.weight(1f))
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** The slim horizontal meter from the reference, with an animated fill. */
+@Composable
+fun SlimProgress(fraction: Float, tone: Tone, modifier: Modifier = Modifier) {
+    val animated by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = androidx.compose.animation.core.tween(Motion.EMPHASISED_MS, easing = Motion.easing),
+        label = "bar",
+    )
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .background(Tone.NEUTRAL.container(), CircleShape),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(animated)
+                .height(8.dp)
+                .background(tone.color(), CircleShape),
+        )
     }
 }
 

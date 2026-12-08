@@ -1,18 +1,19 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- The Android Colour.kt values, one for one (docs/DESIGN.md). -->
-    <Color x:Key="CanvasColor">#111114</Color>
-    <Color x:Key="SurfaceColor">#1A1A1F</Color>
-    <Color x:Key="ElevatedColor">#232329</Color>
-    <Color x:Key="InkColor">#F2F2F4</Color>
-    <Color x:Key="MutedColor">#A1A1AC</Color>
-    <Color x:Key="LineColor">#2C2C34</Color>
-    <Color x:Key="AccentColor">#8B8CF8</Color>
-    <Color x:Key="AccentInkColor">#14142B</Color>
-    <Color x:Key="AccentSurfaceColor">#2A2A55</Color>
+    <!-- The Android Color.kt values, one for one (docs/DESIGN.md).
+         Palette A: warm graphite with an amber accent. -->
+    <Color x:Key="CanvasColor">#141311</Color>
+    <Color x:Key="SurfaceColor">#1B1A17</Color>
+    <Color x:Key="ElevatedColor">#24221E</Color>
+    <Color x:Key="InkColor">#F3F0EA</Color>
+    <Color x:Key="MutedColor">#A39E93</Color>
+    <Color x:Key="LineColor">#2E2B26</Color>
+    <Color x:Key="AccentColor">#F5B84C</Color>
+    <Color x:Key="AccentInkColor">#2A1D05</Color>
+    <Color x:Key="AccentSurfaceColor">#3A2C10</Color>
     <Color x:Key="SuccessColor">#4ADE80</Color>
-    <Color x:Key="WarningColor">#FBBF24</Color>
+    <Color x:Key="WarningColor">#FB923C</Color>
     <Color x:Key="DangerColor">#F87171</Color>
     <Color x:Key="DangerSurfaceColor">#3B1414</Color>
 

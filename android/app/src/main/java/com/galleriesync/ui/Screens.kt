@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,9 +53,10 @@ import com.galleriesync.ui.components.Field
 import com.galleriesync.ui.components.InfoCard
 import com.galleriesync.ui.components.ListRow
 import com.galleriesync.ui.components.PrimaryButton
-import com.galleriesync.ui.components.ProgressRing
 import com.galleriesync.ui.components.ScreenScaffold
 import com.galleriesync.ui.components.SecondaryButton
+import com.galleriesync.ui.components.SlimProgress
+import com.galleriesync.ui.components.StatGrid
 import com.galleriesync.ui.components.StatusPill
 import com.galleriesync.ui.components.SwitchRow
 import com.galleriesync.ui.components.TextAction
@@ -360,6 +362,7 @@ fun StatusScreen(
     var usage by remember { mutableIntStateOf(app.setup.lastUsageBytes.toInt()) }
     var requestedAt by remember { mutableStateOf(0L) }
     var probe by remember { mutableStateOf<String?>(null) }
+    var showQueue by remember { mutableStateOf(false) }
 
     // Read once, not in the composition body: sealed preferences open through
     // the Keystore, and this screen recomposes every two seconds.
@@ -389,6 +392,17 @@ fun StatusScreen(
             append(settings?.projectUrl?.removePrefix("https://")?.removeSuffix("/") ?: "Not connected")
             if (!settings?.email.isNullOrBlank()) append("\n").append(settings.email)
         },
+        action = {
+            PrimaryButton(
+                "Sync now",
+                compact = true,
+                busy = requestedAt > 0 && (last?.finishedAtMs ?: 0L) < requestedAt,
+                onClick = {
+                    SyncScheduling.runNow(context, app.settings.load())
+                    requestedAt = System.currentTimeMillis()
+                },
+            )
+        },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusPill(
@@ -407,14 +421,45 @@ fun StatusScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+        StatGrid(
+            listOf(
+                "Queued" to (count(QueueStage.LOCAL) + count(QueueStage.PENDING)).toString(),
+                "Uploaded" to count(QueueStage.UPLOADED).toString(),
+                "Synced" to count(QueueStage.SYNCED).toString(),
+                "Buffer" to "${Quota.percent(usage.toLong().coerceAtLeast(0))}%",
+            ),
+        )
+
+        Spacer(Modifier.height(12.dp))
         InfoCard {
-            ProgressRing(
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Cloud buffer", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    formatBytes(usage.toLong().coerceAtLeast(0)) + " of 1 GB",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            SlimProgress(
                 fraction = usage.coerceAtLeast(0).toFloat() / Quota.CAPACITY,
-                center = "${Quota.percent(usage.toLong().coerceAtLeast(0))}%",
-                caption = "Cloud buffer",
                 tone = quotaTone,
             )
-            Spacer(Modifier.height(8.dp))
+            Text(
+                "The laptop clears this as it syncs. At 90% the phone pauses uploads.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        InfoCard {
+            Text(
+                "LAST RUN",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
             // The sentence changes when a run finishes: a short cross-fade is
             // the feedback that the screen noticed, without a spinner.
             AnimatedContent(
@@ -456,27 +501,20 @@ fun StatusScreen(
             )
         }
 
-        Spacer(Modifier.height(16.dp))
-        InfoCard(title = "Queue") {
-            ListRow("On the phone", count(QueueStage.LOCAL).toString())
-            ListRow("Ready to upload", count(QueueStage.PENDING).toString())
-            ListRow("Waiting for the laptop", count(QueueStage.UPLOADED).toString())
-            ListRow("Synced", count(QueueStage.SYNCED).toString())
-            ListRow("Skipped", count(QueueStage.SKIPPED).toString())
-            ListRow("Failed (will retry)", failedRows.toString())
+        Spacer(Modifier.height(8.dp))
+        TextAction(if (showQueue) "Hide queue" else "Show queue", onClick = { showQueue = !showQueue })
+        AnimatedVisibility(showQueue) {
+            InfoCard(title = "Queue") {
+                ListRow("On the phone", count(QueueStage.LOCAL).toString())
+                ListRow("Ready to upload", count(QueueStage.PENDING).toString())
+                ListRow("Waiting for the laptop", count(QueueStage.UPLOADED).toString())
+                ListRow("Synced", count(QueueStage.SYNCED).toString())
+                ListRow("Skipped", count(QueueStage.SKIPPED).toString())
+                ListRow("Failed (will retry)", failedRows.toString())
+            }
         }
 
-        Spacer(Modifier.height(20.dp))
-        PrimaryButton(
-            "Sync now",
-            onClick = {
-                SyncScheduling.runNow(context, app.settings.load())
-                requestedAt = System.currentTimeMillis()
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextAction("Sync settings", onClick = onOpenSettings)
             TextAction("Project", onClick = onEditProject)
@@ -633,4 +671,10 @@ private fun ago(atMs: Long): String {
     return Instant.ofEpochMilli(atMs)
         .atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM HH:mm"))
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes < 1024 * 1024 -> "${bytes / 1024} KiB"
+    bytes < 1024L * 1024 * 1024 -> String.format("%.1f MiB", bytes / (1024.0 * 1024.0))
+    else -> String.format("%.2f GB", bytes / (1024.0 * 1024 * 1024))
 }

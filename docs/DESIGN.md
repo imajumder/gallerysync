@@ -18,21 +18,21 @@ deliberate difference.
 
 ## Tokens
 
-### Colour (dark, primary)
+### Colour (dark, primary) - palette A: warm graphite + amber
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `canvas` | `#111114` | Window / screen background |
-| `surface` | `#1A1A1F` | Cards, sheets |
-| `surfaceElevated` | `#232329` | Inputs, nested rows, hover |
-| `ink` | `#F2F2F4` | Primary text |
-| `muted` | `#A1A1AC` | Secondary text, captions |
-| `line` | `#2C2C34` | Hairlines only where tone is not enough |
-| `accent` | `#8B8CF8` | Primary actions, links, selection |
-| `accentInk` | `#14142B` | Text on the accent |
-| `accentSurface` | `#2A2A55` | Accent-tinted cards |
+| `canvas` | `#141311` | Window / screen background |
+| `surface` | `#1B1A17` | Cards, sheets |
+| `surfaceElevated` | `#24221E` | Inputs, nested rows, hover |
+| `ink` | `#F3F0EA` | Primary text |
+| `muted` | `#A39E93` | Secondary text, captions |
+| `line` | `#2E2B26` | Hairlines only where tone is not enough |
+| `accent` | `#F5B84C` | Primary actions, links, selection |
+| `accentInk` | `#2A1D05` | Text on the accent |
+| `accentSurface` | `#3A2C10` | Accent-tinted cards |
 | `success` | `#4ADE80` | Synced, access granted |
-| `warning` | `#FBBF24` | Buffer 70 %, selected-only access |
+| `warning` | `#FB923C` | Buffer 70 %, selected-only access |
 | `danger` | `#F87171` | Failed, paused, blocked |
 
 Queue states: `local` = muted, `pending` = warning, `uploaded` = accent,

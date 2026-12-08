@@ -7,6 +7,19 @@ using System.Text.Json.Serialization;
 namespace GallerySync.Core;
 
 /// <summary>
+/// What the status page shows: how many rows are in each state and how much
+/// the bucket holds. `Waiting` is the laptop's own backlog (uploaded or
+/// verified but not yet purged); `Purged` is everything already delivered.
+/// </summary>
+public sealed record QueueSnapshot(int Pending, int Uploaded, int Downloaded, int Purged, long BufferBytes)
+{
+    public const long Capacity = 1024L * 1024 * 1024;
+
+    public int Waiting => Uploaded + Downloaded;
+    public double BufferFraction => Math.Clamp(BufferBytes / (double)Capacity, 0, 1);
+}
+
+/// <summary>
 /// Supabase over plain HTTPS/REST: PostgREST for rows, Storage for objects (docs/PROTOCOL.md §5).
 /// No SDK, because the phone does the same thing by hand and this is the reference consumer.
 /// </summary>
@@ -196,6 +209,60 @@ public sealed class SupabaseClient : ICloudStore, IDisposable
             () => RestRequest(HttpMethod.Get, "/rest/v1/photos?select=id&limit=1"), auth: true, cancellationToken)
             .ConfigureAwait(false);
         await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Counts per state plus the bytes still held in the bucket. Requires a
+    /// signed-in session (RLS scopes every count to the user).
+    /// </summary>
+    public async Task<QueueSnapshot> SnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        var pending = await CountAsync("pending", cancellationToken).ConfigureAwait(false);
+        var uploaded = await CountAsync("uploaded", cancellationToken).ConfigureAwait(false);
+        var downloaded = await CountAsync("downloaded", cancellationToken).ConfigureAwait(false);
+        var purged = await CountAsync("purged", cancellationToken).ConfigureAwait(false);
+        var buffer = await BufferBytesAsync(cancellationToken).ConfigureAwait(false);
+
+        return new QueueSnapshot(pending, uploaded, downloaded, purged, buffer);
+    }
+
+    /// <summary>
+    /// PostgREST answers `Prefer: count=exact` with a `Content-Range: 0-0/N`
+    /// header; HEAD keeps the response body empty.
+    /// </summary>
+    private async Task<int> CountAsync(string state, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            () =>
+            {
+                var request = RestRequest(HttpMethod.Head, $"/rest/v1/photos?state=eq.{Uri.EscapeDataString(state)}&select=id");
+                request.Headers.TryAddWithoutValidation("Prefer", "count=exact");
+                return request;
+            },
+            auth: true,
+            cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+
+        var range = response.Content.Headers.TryGetValues("Content-Range", out var values)
+            ? values.FirstOrDefault()
+            : null;
+        var total = range?.Split('/').LastOrDefault();
+        return int.TryParse(total, out var count) ? count : 0;
+    }
+
+    /// <summary>The bytes held by rows that still have an object (Sum of size over non-purged).</summary>
+    private async Task<long> BufferBytesAsync(CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            () => RestRequest(HttpMethod.Get, "/rest/v1/photos?select=byte_size&state=neq.purged&limit=1000"),
+            auth: true,
+            cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.EnumerateArray()
+            .Sum(row => row.TryGetProperty("byte_size", out var size) ? size.GetInt64() : 0);
     }
 
     // ----------------------------------------------------------------- objects
