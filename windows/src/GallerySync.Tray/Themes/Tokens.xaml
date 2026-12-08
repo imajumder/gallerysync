@@ -35,6 +35,8 @@
 
     <CornerRadius x:Key="CardRadius">20</CornerRadius>
     <CornerRadius x:Key="InputRadius">14</CornerRadius>
+    <!-- Buttons are soft rectangles; only the small status chips stay pills. -->
+    <CornerRadius x:Key="ButtonRadius">10</CornerRadius>
     <CornerRadius x:Key="PillRadius">999</CornerRadius>
 
     <Thickness x:Key="PagePadding">32</Thickness>
