@@ -49,10 +49,17 @@ object SyncScheduling {
     }
 
     /**
-     * Called on a gallery change. APPEND_OR_REPLACE rather than KEEP: a photo
-     * taken during a run is not in that run's scan, and dropping the request
-     * would leave it to the 15-minute net - the difference between the
-     * one-minute promise and a quarter of an hour.
+     * Called on a gallery change and by "Sync now".
+     *
+     * REPLACE, not APPEND_OR_REPLACE and not KEEP. There is exactly one
+     * one-time sync, carrying the constraints of the moment: KEEP would leave a
+     * request stuck on stale constraints (a work enqueued while "Wi-Fi only"
+     * was on waits for Wi-Fi even after the setting is turned off), and APPEND
+     * grows an unbounded chain - each new work waits for the previous one, and
+     * a chain that stalls holds every later request behind it.
+     *
+     * Cancelling an in-flight run is safe: the worker is idempotent, and what
+     * it already uploaded is marked on the server.
      */
     fun runNow(context: Context, preferences: SyncPreferences) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
@@ -62,7 +69,7 @@ object SyncScheduling {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_NOW,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.REPLACE,
             request,
         )
     }
