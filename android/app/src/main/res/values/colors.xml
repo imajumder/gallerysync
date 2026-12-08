@@ -4,6 +4,6 @@
     <color name="gs_canvas">#141311</color>
     <color name="gs_surface">#1B1A17</color>
     <color name="gs_accent">#F5B84C</color>
-    <!-- The average border colour of icon.png, so the scaled foreground blends in. -->
-    <color name="ic_launcher_background">#DE0029</color>
+    <!-- The app canvas behind the transparent icon art. -->
+    <color name="ic_launcher_background">#141311</color>
 </resources>

@@ -11,6 +11,10 @@ namespace GallerySync.IconGen;
 /// brand mark and the adaptive-icon foreground. One source image means the
 /// phone and the laptop can never show different logos.
 ///
+/// The art has transparent margins, so it is first cropped to its opaque
+/// bounds: otherwise the mark shrinks with the margin at every size, which is
+/// exactly what a 16 px tray icon cannot afford.
+///
 ///   dotnet run --project windows/tools/GallerySync.IconGen
 /// </summary>
 internal static class Program
@@ -27,14 +31,22 @@ internal static class Program
         ("mipmap-xxxhdpi", 192),
     ];
 
-    /// <summary>
-    /// The logo as a fraction of the adaptive canvas. The launcher may show only
-    /// the central 72 of 108 units, and the safe zone is 66, so a 0.611 image is
-    /// never clipped by any mask shape.
-    /// </summary>
-    private const double AdaptiveScale = 0.611;
+    /// <summary>The app canvas, also the adaptive icon's background.</summary>
+    private static readonly Color Canvas = Color.FromRgb(0x14, 0x13, 0x11);
 
-    private static BitmapSource _source = null!;
+    /// <summary>How much of an icon the mark fills when it sits on a tile.</summary>
+    private const double TileScale = 0.82;
+
+    /// <summary>The mark alone (tray, brand row): a little larger.</summary>
+    private const double BareScale = 0.94;
+
+    /// <summary>
+    /// Inside the adaptive canvas: the launcher may show only the central 72
+    /// of 108 units, and the safe zone is 66, so 0.60 is never clipped.
+    /// </summary>
+    private const double AdaptiveScale = 0.60;
+
+    private static BitmapSource _mark = null!;
 
     [STAThread]
     private static int Main(string[] args)
@@ -48,7 +60,7 @@ internal static class Program
             ? args[2]
             : Path.Combine(root, "android", "app", "src", "main", "res"));
 
-        _source = Load(sourcePath);
+        _mark = Trim(Load(sourcePath));
 
         var frames = IcoSizes.Select(size => (Size: size, Png: Render(size))).ToList();
         var icon = BuildIco(frames);
@@ -66,18 +78,14 @@ internal static class Program
             Console.WriteLine($"{Path.Combine(directory, "ic_launcher.png")}  {size}px (+ round)");
         }
 
-        // The in-app brand mark and the adaptive foreground, at xxxhdpi so the
-        // system scales down rather than up.
         var drawables = Path.Combine(resDir, "drawable-xxxhdpi");
         Directory.CreateDirectory(drawables);
-        File.WriteAllBytes(Path.Combine(drawables, "ic_brand.png"), Render(192));
+        File.WriteAllBytes(Path.Combine(drawables, "ic_brand.png"), Render(192, transparent: true));
         File.WriteAllBytes(
             Path.Combine(drawables, "ic_launcher_foreground.png"),
             Render(432, transparent: true, scale: AdaptiveScale));
         Console.WriteLine($"{drawables}  ic_brand.png, adaptive foreground");
 
-        Console.WriteLine(
-            $"adaptive background colour (average of the art's border): {BorderColor()}");
         return 0;
     }
 
@@ -92,6 +100,34 @@ internal static class Program
         return image;
     }
 
+    /// <summary>Crops the transparent margin so the mark fills the space it is given.</summary>
+    private static BitmapSource Trim(BitmapSource source)
+    {
+        var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var stride = converted.PixelWidth * 4;
+        var pixels = new byte[stride * converted.PixelHeight];
+        converted.CopyPixels(pixels, stride, 0);
+
+        int minX = converted.PixelWidth, minY = converted.PixelHeight, maxX = -1, maxY = -1;
+        for (var y = 0; y < converted.PixelHeight; y++)
+        {
+            for (var x = 0; x < converted.PixelWidth; x++)
+            {
+                if (pixels[(y * stride) + (x * 4) + 3] <= 10) continue;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+
+        if (maxX < minX || maxY < minY) return source;
+
+        var cropped = new CroppedBitmap(source, new Int32Rect(minX, minY, maxX - minX + 1, maxY - minY + 1));
+        cropped.Freeze();
+        return cropped;
+    }
+
     /// <summary>Works from the repo root or from bin/, so the tool needs no arguments in practice.</summary>
     private static string FindRepoRoot()
     {
@@ -103,27 +139,38 @@ internal static class Program
         return directory?.FullName ?? Directory.GetCurrentDirectory();
     }
 
-    private static byte[] Render(int size, bool round = false, bool transparent = false, double scale = 1.0)
+    private static byte[] Render(int size, bool round = false, bool transparent = false, double scale = 0)
     {
         var visual = new DrawingVisual();
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
 
         using (var dc = visual.RenderOpen())
         {
+            var center = new Point(size / 2.0, size / 2.0);
+            var fill = new SolidColorBrush(Canvas);
+            fill.Freeze();
+
             if (round)
             {
-                dc.PushClip(new EllipseGeometry(new Point(size / 2.0, size / 2.0), size / 2.0, size / 2.0));
+                dc.PushClip(new EllipseGeometry(center, size / 2.0, size / 2.0));
             }
 
-            if (transparent)
+            if (!transparent)
             {
-                var side = size * scale;
-                dc.DrawImage(_source, new Rect((size - side) / 2, (size - side) / 2, side, side));
+                if (round)
+                {
+                    dc.DrawEllipse(fill, null, center, size / 2.0, size / 2.0);
+                }
+                else
+                {
+                    var radius = size * 0.225;
+                    dc.DrawRoundedRectangle(fill, null, new Rect(0, 0, size, size), radius, radius);
+                }
             }
-            else
-            {
-                dc.DrawImage(_source, new Rect(0, 0, size, size));
-            }
+
+            var contentScale = scale > 0 ? scale : (transparent ? BareScale : TileScale);
+            var side = size * contentScale;
+            dc.DrawImage(_mark, new Rect((size - side) / 2, (size - side) / 2, side, side));
 
             if (round) dc.Pop();
         }
@@ -136,42 +183,6 @@ internal static class Program
         using var stream = new MemoryStream();
         encoder.Save(stream);
         return stream.ToArray();
-    }
-
-    /// <summary>
-    /// The average colour of the art's outer border. The adaptive background is
-    /// painted with it, so the scaled foreground's own field blends into it
-    /// instead of showing a square edge.
-    /// </summary>
-    private static string BorderColor()
-    {
-        var converted = new FormatConvertedBitmap(_source, PixelFormats.Bgra32, null, 0);
-        var stride = converted.PixelWidth * 4;
-        var pixels = new byte[stride * converted.PixelHeight];
-        converted.CopyPixels(pixels, stride, 0);
-
-        long r = 0, g = 0, b = 0, n = 0;
-        void Sample(int x, int y)
-        {
-            var index = (y * stride) + (x * 4);
-            b += pixels[index];
-            g += pixels[index + 1];
-            r += pixels[index + 2];
-            n++;
-        }
-
-        for (var x = 0; x < converted.PixelWidth; x += 8)
-        {
-            Sample(x, 0);
-            Sample(x, converted.PixelHeight - 1);
-        }
-        for (var y = 0; y < converted.PixelHeight; y += 8)
-        {
-            Sample(0, y);
-            Sample(converted.PixelWidth - 1, y);
-        }
-
-        return $"#{r / n:X2}{g / n:X2}{b / n:X2}";
     }
 
     /// <summary>ICO with PNG-compressed frames, which Windows Vista and later accept.</summary>
