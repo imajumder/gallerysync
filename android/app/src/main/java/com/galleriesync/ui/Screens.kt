@@ -9,6 +9,11 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +60,7 @@ import com.galleriesync.ui.components.SwitchRow
 import com.galleriesync.ui.components.TextAction
 import com.galleriesync.ui.components.Tone
 import com.galleriesync.ui.components.WarningCard
+import com.galleriesync.ui.theme.Motion
 import com.galleriesync.work.Quota
 import com.galleriesync.work.SyncScheduling
 import kotlinx.coroutines.delay
@@ -409,10 +415,18 @@ fun StatusScreen(
                 tone = quotaTone,
             )
             Spacer(Modifier.height(8.dp))
-            Text(
-                lastRunLine(last),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            // The sentence changes when a run finishes: a short cross-fade is
+            // the feedback that the screen noticed, without a spinner.
+            AnimatedContent(
+                targetState = lastRunLine(last),
+                transitionSpec = {
+                    fadeIn(tween(Motion.STANDARD_MS, easing = Motion.easing)) togetherWith
+                        fadeOut(tween(Motion.FAST_MS))
+                },
+                label = "lastRun",
+            ) { line ->
+                Text(line, style = MaterialTheme.typography.bodyMedium)
+            }
             if (requestedAt > 0 && (last?.finishedAtMs ?: 0L) < requestedAt) {
                 Text(
                     "Sync requested - waiting for the run to finish.",

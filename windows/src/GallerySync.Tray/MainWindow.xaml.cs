@@ -1,9 +1,12 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using GallerySync.Core;
 
@@ -46,6 +49,22 @@ public partial class MainWindow : System.Windows.Window
 
     /// <summary>Current interval for the scheduler: whatever the pills show, saved or not.</summary>
     public TimeSpan PollInterval => TimeSpan.FromSeconds(SelectedIntervalSeconds());
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var handle = new WindowInteropHelper(this).Handle;
+
+        // Windows 11: a dark title bar and rounded corners to match the app.
+        // Windows 10 returns an error for both, which is harmless.
+        var dark = 1;
+        DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+        var round = 2;
+        DwmSetWindowAttribute(handle, 33, ref round, sizeof(int));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     public void LogLine(string message) => Log(message);
 
@@ -166,6 +185,7 @@ public partial class MainWindow : System.Windows.Window
 
         _running = new CancellationTokenSource();
         SyncButton.IsEnabled = false;
+        SyncButton.Content = "Syncing…";
         StatusLine.Text = "Syncing…";
 
         try
@@ -222,6 +242,7 @@ public partial class MainWindow : System.Windows.Window
             _running.Dispose();
             _running = null;
             SyncButton.IsEnabled = true;
+            SyncButton.Content = "Sync now";
         }
     }
 
@@ -233,13 +254,35 @@ public partial class MainWindow : System.Windows.Window
         if (StatusPage is null || sender is not System.Windows.Controls.RadioButton item) return;
 
         var tag = item.Tag as string ?? "Status";
-        StatusPage.Visibility = tag == "Status" ? Visibility.Visible : Visibility.Collapsed;
-        SyncPage.Visibility = tag == "Sync" ? Visibility.Visible : Visibility.Collapsed;
-        ProjectPage.Visibility = tag == "Project" ? Visibility.Visible : Visibility.Collapsed;
-        PairingPage.Visibility = tag == "Pairing" ? Visibility.Visible : Visibility.Collapsed;
+        ShowPage(StatusPage, tag == "Status");
+        ShowPage(SyncPage, tag == "Sync");
+        ShowPage(ProjectPage, tag == "Project");
+        ShowPage(PairingPage, tag == "Pairing");
 
         if (tag == "Pairing") RefreshPairing();
         if (tag == "Status") UpdateHeader();
+    }
+
+    /// <summary>A short fade on arrival, skipped when the user has turned animations off.</summary>
+    private static void ShowPage(UIElement page, bool show)
+    {
+        if (!show)
+        {
+            page.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        page.Visibility = Visibility.Visible;
+        if (!SystemParameters.ClientAreaAnimation) return;
+
+        page.BeginAnimation(UIElement.OpacityProperty, null);
+        page.Opacity = 0;
+        page.BeginAnimation(
+            UIElement.OpacityProperty,
+            new DoubleAnimation(1, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
     }
 
     private void GoToSync_Click(object sender, RoutedEventArgs e) => NavSync.IsChecked = true;

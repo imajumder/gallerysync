@@ -82,6 +82,8 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
 
     var scanning by remember { mutableStateOf(false) }
     var scanned by remember { mutableStateOf<PairingPayload?>(null) }
+    val animate = remember { animationsEnabled(context) }
+    val duration = if (animate) Motion.STANDARD_MS else 0
 
     // Returning from system Settings is the normal way a decision arrives:
     // re-read it, and start syncing if access was just granted.
@@ -113,12 +115,12 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
         targetState = step,
         transitionSpec = {
             val forward = targetState.ordinal > initialState.ordinal
-            val enter = fadeIn(tween(Motion.STANDARD_MS, easing = Motion.easing)) +
-                slideInHorizontally(tween(Motion.STANDARD_MS, easing = Motion.easing)) {
+            val enter = fadeIn(tween(duration, easing = Motion.easing)) +
+                slideInHorizontally(tween(duration, easing = Motion.easing)) {
                     if (forward) it / 2 else -it / 2
                 }
-            val exit = fadeOut(tween(Motion.FAST_MS)) +
-                slideOutHorizontally(tween(Motion.STANDARD_MS, easing = Motion.easing)) {
+            val exit = fadeOut(tween(if (animate) Motion.FAST_MS else 0)) +
+                slideOutHorizontally(tween(duration, easing = Motion.easing)) {
                     if (forward) -it / 2 else it / 2
                 }
             enter togetherWith exit
