@@ -18,10 +18,13 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
                     <StackPanel Orientation="Horizontal" Margin="6,0,0,28">
-                        <Image Width="34" Height="34" Source="pack://application:,,,/assets/GallerySync.ico" />
+                        <!-- A PNG, not the .ico: the icon decoder returns a small
+                             frame for this size and the mark turns to mush. -->
+                        <Image Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"
+                               Source="pack://application:,,,/assets/GallerySync-mark.png" />
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="GallerySync" FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock x:Name="VersionText" Text="v0.1.4" Style="{StaticResource CaptionText}" />
+                            <TextBlock x:Name="VersionText" Text="v0.1.5" Style="{StaticResource CaptionText}" />
                         </StackPanel>
                     </StackPanel>
 

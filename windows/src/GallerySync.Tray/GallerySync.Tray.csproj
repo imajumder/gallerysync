@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Resource Include="..\..\assets\GallerySync.ico" Link="assets\GallerySync.ico" />
+    <Resource Include="..\..\assets\GallerySync-mark.png" Link="assets\GallerySync-mark.png" />
   </ItemGroup>
 
 </Project>

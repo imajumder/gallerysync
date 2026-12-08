@@ -86,6 +86,13 @@ internal static class Program
             Render(432, transparent: true, scale: AdaptiveScale));
         Console.WriteLine($"{drawables}  ic_brand.png, adaptive foreground");
 
+        // The in-app brand mark on Windows: a real PNG, not the .ico. WPF's icon
+        // decoder hands back a small frame for the 34 px sidebar row, which is
+        // exactly why it looked blurry.
+        var markPath = Path.Combine(Path.GetDirectoryName(icoPath)!, "GallerySync-mark.png");
+        File.WriteAllBytes(markPath, Render(512, transparent: true));
+        Console.WriteLine($"{markPath}  512px in-app mark");
+
         return 0;
     }
 
