@@ -435,10 +435,9 @@ public partial class MainWindow : System.Windows.Window
     {
         var connected = _settings is not null;
 
-        StatusSubtitle.Text = connected
-            ? $"{_settings!.ProjectUrl}\n{_settings.Email}"
-            : "Not connected - open Project to set up your Supabase project.";
-
+        // The status page deliberately shows no project URL or account email:
+        // they live on the Project page, where they can be edited, and nowhere
+        // else. The chip is the whole public statement.
         ConnectionPill.Style = (Style)FindResource(connected ? "PillSuccess" : "PillNeutral");
         ConnectionPillText.Text = connected ? "Connected" : "Not connected";
         ConnectionPillText.Foreground =

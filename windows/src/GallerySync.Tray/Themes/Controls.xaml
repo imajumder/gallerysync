@@ -61,8 +61,10 @@
         <Setter Property="Padding" Value="{StaticResource CardPadding}" />
     </Style>
 
+    <!-- Status chips are small rounded rectangles, the same radius as buttons:
+         a full pill at this size read as an ellipse. -->
     <Style x:Key="Pill" TargetType="Border">
-        <Setter Property="CornerRadius" Value="{StaticResource PillRadius}" />
+        <Setter Property="CornerRadius" Value="{StaticResource ButtonRadius}" />
         <Setter Property="Padding" Value="10,4" />
         <Setter Property="Background" Value="{StaticResource ElevatedBrush}" />
         <Setter Property="HorizontalAlignment" Value="Left" />
@@ -83,10 +85,6 @@
 
     <Style x:Key="PillDanger" TargetType="Border" BasedOn="{StaticResource Pill}">
         <Setter Property="Background" Value="{StaticResource DangerSurfaceBrush}" />
-    </Style>
-
-    <Style x:Key="PillAccent" TargetType="Border" BasedOn="{StaticResource Pill}">
-        <Setter Property="Background" Value="{StaticResource AccentSurfaceBrush}" />
     </Style>
 
     <!-- ========================================================= buttons -->

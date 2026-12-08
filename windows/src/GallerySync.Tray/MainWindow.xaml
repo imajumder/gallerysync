@@ -80,18 +80,11 @@
                                 Click="Sync_Click" />
                     </Grid>
 
-                    <TextBlock x:Name="StatusSubtitle" Style="{StaticResource CaptionText}"
-                               Margin="0,12,0,0" Text="Not connected" />
-
                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                         <Border x:Name="ConnectionPill" Style="{StaticResource PillNeutral}">
                             <TextBlock x:Name="ConnectionPillText" Text="Not connected"
                                        Style="{StaticResource CaptionText}"
                                        Foreground="{StaticResource MutedBrush}" />
-                        </Border>
-                        <Border Style="{StaticResource PillAccent}" Margin="8,0,0,0">
-                            <TextBlock Text="Single-laptop sync" Style="{StaticResource CaptionText}"
-                                       Foreground="{StaticResource AccentBrush}" />
                         </Border>
                     </StackPanel>
 
