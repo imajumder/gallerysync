@@ -24,6 +24,10 @@ public partial class MainWindow : System.Windows.Window
     private CancellationTokenSource? _running;
     private bool _syncingSelectAll;
 
+    private double _overlayScale = 1;
+    private System.Windows.Point _overlayDragStart;
+    private bool _overlayDragging;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -353,9 +357,92 @@ public partial class MainWindow : System.Windows.Window
     {
         if (sender is FrameworkElement { DataContext: PhotoEntry photo } && photo.Thumbnail is not null)
         {
-            new PhotoViewerWindow(photo) { Owner = this }.ShowDialog();
+            ShowPhoto(photo);
             e.Handled = true;
         }
+    }
+
+    // ------------------------------------------------------------ photo overlay
+
+    /// <summary>
+    /// Opens the photo over the window at 100 %: the card is a 320 px decode,
+    /// this is the real file, and it is only kept while the overlay is open.
+    /// </summary>
+    private void ShowPhoto(PhotoEntry photo)
+    {
+        OverlayName.Text = photo.Name;
+
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.UriSource = new Uri(photo.Path);
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        OverlayImage.Source = image;
+
+        ResetZoom();
+        PhotoOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void CloseOverlay()
+    {
+        PhotoOverlay.Visibility = Visibility.Collapsed;
+        // Drop the full-resolution bitmap; the card thumbnail stays.
+        OverlayImage.Source = null;
+    }
+
+    private void ResetZoom()
+    {
+        _overlayScale = 1;
+        OverlayScale.ScaleX = 1;
+        OverlayScale.ScaleY = 1;
+        OverlayScroll.ScrollToHorizontalOffset(0);
+        OverlayScroll.ScrollToVerticalOffset(0);
+    }
+
+    private void ResetZoom_Click(object sender, RoutedEventArgs e) => ResetZoom();
+
+    private void CloseOverlay_Click(object sender, RoutedEventArgs e) => CloseOverlay();
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && PhotoOverlay.Visibility == Visibility.Visible)
+        {
+            CloseOverlay();
+            e.Handled = true;
+        }
+    }
+
+    private void Overlay_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // Both directions, from 25 % to 800 %, always relative to the current scale.
+        _overlayScale = Math.Clamp(_overlayScale * (e.Delta > 0 ? 1.2 : 1 / 1.2), 0.25, 8);
+        OverlayScale.ScaleX = _overlayScale;
+        OverlayScale.ScaleY = _overlayScale;
+        e.Handled = true;
+    }
+
+    private void Overlay_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _overlayDragging = true;
+        _overlayDragStart = e.GetPosition(OverlayScroll);
+        OverlayImage.CaptureMouse();
+    }
+
+    private void Overlay_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        _overlayDragging = false;
+        OverlayImage.ReleaseMouseCapture();
+    }
+
+    private void Overlay_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_overlayDragging) return;
+
+        var position = e.GetPosition(OverlayScroll);
+        OverlayScroll.ScrollToHorizontalOffset(OverlayScroll.HorizontalOffset - (position.X - _overlayDragStart.X));
+        OverlayScroll.ScrollToVerticalOffset(OverlayScroll.VerticalOffset - (position.Y - _overlayDragStart.Y));
+        _overlayDragStart = position;
     }
 
     private void SelectAll_Changed(object sender, RoutedEventArgs e)
