@@ -28,8 +28,8 @@ android {
         targetSdk = 37
         // The release workflow passes the tag and the run number; a local build
         // keeps the defaults.
-        versionCode = (providers.gradleProperty("versionCode").getOrNull() ?: "3").toInt()
-        versionName = providers.gradleProperty("versionName").getOrNull() ?: "0.1.2"
+        versionCode = (providers.gradleProperty("versionCode").getOrNull() ?: "4").toInt()
+        versionName = providers.gradleProperty("versionName").getOrNull() ?: "0.1.3"
     }
 
     signingConfigs {
