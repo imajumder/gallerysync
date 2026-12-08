@@ -388,10 +388,7 @@ fun StatusScreen(
 
     ScreenScaffold(
         title = "GallerySync",
-        subtitle = buildString {
-            append(settings?.projectUrl?.removePrefix("https://")?.removeSuffix("/") ?: "Not connected")
-            if (!settings?.email.isNullOrBlank()) append("\n").append(settings.email)
-        },
+        brand = true,
         action = {
             PrimaryButton(
                 "Sync now",

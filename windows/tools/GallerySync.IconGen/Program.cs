@@ -53,7 +53,35 @@ internal static class Program
             Console.WriteLine($"{Path.Combine(directory, "ic_launcher.png")}  {size}px (+ round)");
         }
 
+        // The in-app brand mark and the adaptive layers, at xxxhdpi so the
+        // system scales down rather than up.
+        var drawables = Path.Combine(resDir, "drawable-xxxhdpi");
+        Directory.CreateDirectory(drawables);
+        File.WriteAllBytes(Path.Combine(drawables, "ic_brand.png"), Render(192));
+        File.WriteAllBytes(Path.Combine(drawables, "ic_launcher_foreground.png"), RenderFlower(432, 0.66, monochrome: false));
+        File.WriteAllBytes(Path.Combine(drawables, "ic_launcher_monochrome.png"), RenderFlower(432, 0.66, monochrome: true));
+        Console.WriteLine($"{drawables}  ic_brand.png, adaptive foreground and monochrome layers");
+
         return 0;
+    }
+
+    /// <summary>Transparent flower only, scaled into the adaptive icon's safe zone.</summary>
+    private static byte[] RenderFlower(int size, double scale, bool monochrome)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            DrawFlower(dc, size, scale, monochrome);
+        }
+
+        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
     }
 
     /// <summary>Works from the repo root or from bin/, so the tool needs no arguments in practice.</summary>
@@ -101,20 +129,32 @@ internal static class Program
             dc.DrawRoundedRectangle(Brushes.White, null, new Rect(0, 0, size, size), radius, radius);
         }
 
+        DrawFlower(dc, size, scale: 1.0, monochrome: false);
+    }
+
+    /// <summary>
+    /// The eight spectrum petals and the core. [scale] shrinks the whole flower
+    /// around the centre - the adaptive icon needs it inside the safe zone.
+    /// </summary>
+    private static void DrawFlower(DrawingContext dc, double size, double scale, bool monochrome)
+    {
+        var center = new Point(size / 2.0, size / 2.0);
+
         for (var petal = 0; petal < 8; petal++)
         {
             var hue = petal * 45.0;
-            var brush = new SolidColorBrush(FromHsl(hue, 0.82, 0.55));
-            brush.Freeze();
+            Brush brush = monochrome ? Brushes.Black : new SolidColorBrush(FromHsl(hue, 0.82, 0.55));
+            if (brush.CanFreeze) brush.Freeze();
 
             dc.PushTransform(new RotateTransform(hue, center.X, center.Y));
-            dc.DrawEllipse(brush, null, new Point(center.X, center.Y - (size * 0.185)),
-                size * 0.072, size * 0.163);
+            dc.DrawEllipse(brush, null, new Point(center.X, center.Y - (size * 0.185 * scale)),
+                size * 0.072 * scale, size * 0.163 * scale);
             dc.Pop();
         }
 
-        // A small white core keeps the petals reading as one flower at 16 px.
-        dc.DrawEllipse(Brushes.White, null, center, size * 0.055, size * 0.055);
+        // A small core keeps the petals reading as one flower at 16 px.
+        dc.DrawEllipse(monochrome ? Brushes.Black : Brushes.White, null, center,
+            size * 0.055 * scale, size * 0.055 * scale);
     }
 
     private static Color FromHsl(double hueDegrees, double saturation, double lightness)

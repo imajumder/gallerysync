@@ -2,6 +2,7 @@ package com.galleriesync.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -43,11 +45,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.galleriesync.R
 import com.galleriesync.ui.theme.GalleryColors
 import com.galleriesync.ui.theme.Motion
 
@@ -86,6 +90,7 @@ fun ScreenScaffold(
     step: Int? = null,
     steps: Int = 4,
     action: (@Composable () -> Unit)? = null,
+    brand: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -95,7 +100,11 @@ fun ScreenScaffold(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 20.dp),
     ) {
-        AppHeader(title = title, subtitle = subtitle, onBack = onBack, action = action)
+        if (brand) {
+            BrandHeader(action = action)
+        } else {
+            AppHeader(title = title, subtitle = subtitle, onBack = onBack, action = action)
+        }
         if (step != null) {
             Spacer(Modifier.height(16.dp))
             StepDots(current = step, total = steps)
@@ -132,6 +141,36 @@ fun AppHeader(
             }
             action?.invoke()
         }
+    }
+}
+
+/**
+ * The app's identity row: the flower mark, the name and the version - the same
+ * block the Windows sidebar shows, drawn from the same generated artwork.
+ */
+@Composable
+fun BrandHeader(action: (@Composable () -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.drawable.ic_brand),
+            contentDescription = null,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(MaterialTheme.shapes.small),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 10.dp),
+        ) {
+            Text("GallerySync", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "v0.1.0",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        action?.invoke()
     }
 }
 
