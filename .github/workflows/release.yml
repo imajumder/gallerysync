@@ -23,9 +23,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
+      # No setup-android action: it downloads a pinned cmdline-tools build that
+      # Google removes over time. The runner already has an SDK; install the
+      # exact platform and build-tools the project pins.
       - name: Install the SDK the build pins
-        run: sdkmanager --install "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          yes | "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"
 
       - name: Write the signing material from the repository secrets
         env:
