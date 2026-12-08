@@ -12,8 +12,9 @@ GallerySync is a free, open-source bridge between Android and Windows that uses 
 
 | Windows | Android |
 | --- | --- |
-| <img width="1884" height="1096" alt="image" src="https://github.com/user-attachments/assets/e260bb8c-12b3-4351-b202-f02026470657" /> | (<img width="923" height="2000" alt="image" src="https://github.com/user-attachments/assets/a9fc01ea-ba8b-43ad-b7ff-49195f31d7fb" />
- |
+| <img width="1884" height="1096" alt="image" src="https://github.com/user-attachments/assets/e260bb8c-12b3-4351-b202-f02026470657" /><img width="959" height="546" alt="image" src="https://github.com/user-attachments/assets/28ac8d9f-a258-4aee-bff1-dd8fed139c2c" />
+ | <img width="923" height="2000" alt="image" src="https://github.com/user-attachments/assets/a9fc01ea-ba8b-43ad-b7ff-49195f31d7fb" />
+ 
 
 ---
 
