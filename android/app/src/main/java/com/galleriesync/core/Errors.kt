@@ -89,6 +89,13 @@ object ErrorClassifier {
             return ErrorInfo(ErrorCodes.SCHEMA, retryable = false, action = "migrate")
         }
 
+        // The server's own schema refused the row or the object type: a check
+        // constraint (23514) or a storage MIME refusal (415) means the project
+        // is behind this client, exactly like a missing column.
+        if (status == 415 || lower.contains("23514")) {
+            return ErrorInfo(ErrorCodes.SCHEMA, retryable = false, action = "migrate")
+        }
+
         if (status == 401) {
             if (lower.contains("expired")) {
                 return ErrorInfo(ErrorCodes.AUTH_EXPIRED, retryable = true, action = "refresh-then-retry")

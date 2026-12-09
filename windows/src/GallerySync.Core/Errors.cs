@@ -108,6 +108,14 @@ public static partial class ErrorClassifier
             return new ErrorInfo(ErrorCodes.Schema, false, "migrate");
         }
 
+        // The server's own schema refused the row or the object type: a check
+        // constraint (23514) or a storage MIME refusal (415) means the project
+        // is behind this client, exactly like a missing column.
+        if (status == 415 || lower.Contains("23514"))
+        {
+            return new ErrorInfo(ErrorCodes.Schema, false, "migrate");
+        }
+
         if (status == 401)
         {
             if (lower.Contains("expired")) return new ErrorInfo(ErrorCodes.AuthExpired, true, "refresh-then-retry");

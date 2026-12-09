@@ -277,7 +277,7 @@ table; `shared/testvectors/errors.json` is the executable version.
 | `E_NOT_FOUND` | `404` object while `state = uploaded` | no | run the abandoned rule (§3); never delete a row that still has bytes |
 | `E_HASH_MISMATCH` | computed ≠ `content_hash` | once, then stop | quarantine the `.part`, keep the row, show the hash |
 | `E_STATE` | SQLSTATE `22000`, or `200 []` on a CAS that should have matched | no | re-read the row and continue from its real state |
-| `E_SCHEMA` | `PGRST204`/`PGRST205`/`42703`, "column/relation does not exist" | no | "run `supabase/setup.sql`" with the version shown |
+| `E_SCHEMA` | `PGRST204`/`PGRST205`/`42703`, `23514` (check constraint), `415` (storage MIME), "column/relation does not exist" | no | "run `supabase/setup.sql` or the latest migration" with the version shown |
 | `E_SERVER` | `5xx` | yes | invisible, backoff |
 | `E_UNKNOWN` | anything else | no | log body (redacted) and show the code |
 

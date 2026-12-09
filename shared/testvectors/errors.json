@@ -78,6 +78,16 @@
       "expected": { "code": "E_SCHEMA", "retryable": false, "action": "migrate", "maybePaused": false }
     },
     {
+      "name": "check-constraint-means-the-schema-is-behind",
+      "input": { "status": 400, "body": "{\"code\":\"23514\",\"message\":\"new row for relation \\\"photos\\\" violates check constraint \\\"photos_mime_type_check\\\"\"}" },
+      "expected": { "code": "E_SCHEMA", "retryable": false, "action": "migrate", "maybePaused": false }
+    },
+    {
+      "name": "unsupported-media-type-means-the-bucket-is-behind",
+      "input": { "status": 415, "body": "{\"statusCode\":\"415\",\"error\":\"Unsupported Media Type\",\"message\":\"mime type video/mp4 is not supported\"}" },
+      "expected": { "code": "E_SCHEMA", "retryable": false, "action": "migrate", "maybePaused": false }
+    },
+    {
       "name": "server-error",
       "input": { "status": 500, "body": "Internal Server Error" },
       "expected": { "code": "E_SERVER", "retryable": true, "action": "retry", "maybePaused": false }

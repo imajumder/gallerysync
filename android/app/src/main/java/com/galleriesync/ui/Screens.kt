@@ -654,7 +654,9 @@ internal fun explain(code: String?): String = when (code) {
         "The project refused the request. Either the key belongs to another project, or " +
             "supabase/setup.sql has not been run."
 
-    ErrorCodes.SCHEMA -> "The project has no photos table. Run supabase/setup.sql in the SQL editor."
+    ErrorCodes.SCHEMA ->
+        "The project's schema is behind this app. Run supabase/setup.sql, or the latest " +
+            "migration in supabase/migrations, in the SQL editor."
     ErrorCodes.UNREACHABLE -> "The project could not be reached. Check the connection or the URL."
     ErrorCodes.PROJECT_PAUSED -> "The project is paused."
     ErrorCodes.CONFLICT -> "Already queued."

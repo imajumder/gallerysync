@@ -152,6 +152,13 @@ export function classifyError({ status, body, headers = {}, cause } = {}) {
     return result('E_SCHEMA', false, 'migrate');
   }
 
+  // The server's own schema refused the row or the object type: a check
+  // constraint (23514) or a storage MIME refusal (415) means the project is
+  // behind this client, exactly like a missing column.
+  if (status === 415 || lower.includes('23514')) {
+    return result('E_SCHEMA', false, 'migrate');
+  }
+
   if (status === 401) {
     if (/expired/.test(lower)) return result('E_AUTH_EXPIRED', true, 'refresh-then-retry');
     if (/missing|no api key|api key/.test(lower)) return result('E_AUTH_MISSING', false, 'fail');
