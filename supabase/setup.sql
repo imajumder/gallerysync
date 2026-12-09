@@ -168,6 +168,22 @@ create trigger photos_state_guard
   before update on public.photos
   for each row execute function public.photos_state_guard();
 
+-- ------------------------------------------------------------------ realtime
+-- The tray subscribes to this table so a delivered photo is picked up in
+-- seconds instead of at the next poll. postgres_changes only streams tables
+-- that are in the publication, and adding one twice is an error, hence the guard.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'photos'
+     ) then
+    alter publication supabase_realtime add table public.photos;
+  end if;
+end
+$$;
+
 -- ---------------------------------------------------------- row level security
 alter table public.photos enable row level security;
 alter table public.photos force row level security;

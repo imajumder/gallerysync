@@ -20,6 +20,7 @@ public partial class App : System.Windows.Application
     private TrayController? _tray;
     private MainWindow? _window;
     private SyncScheduler? _scheduler;
+    private RealtimeWatcher? _realtime;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -65,6 +66,44 @@ public partial class App : System.Windows.Application
             if (args.Mode == PowerModes.Resume) _scheduler?.RunSoon();
         };
         SystemEvents.PowerModeChanged += _powerHandler;
+
+        // Instant delivery when it works; the five-minute poll covers it when not.
+        if (new GallerySync.Core.SettingsStore().Load() is not null)
+        {
+            _realtime = new RealtimeWatcher(
+                RealtimeUrl(),
+                SignInForRealtimeAsync,
+                onChange: () => _scheduler?.RunSoon(),
+                log: _window.LogLine);
+            _realtime.Start();
+        }
+    }
+
+    /// <summary>wss://&lt;ref&gt;.supabase.co/realtime/v1/websocket, from the saved project URL.</summary>
+    private static Uri RealtimeUrl()
+    {
+        var settings = new GallerySync.Core.SettingsStore().Load()
+            ?? throw new InvalidOperationException("not configured");
+
+        var host = settings.ProjectUrl.Trim().TrimEnd('/')
+            .Replace("https://", "wss://", StringComparison.OrdinalIgnoreCase)
+            .Replace("http://", "ws://", StringComparison.OrdinalIgnoreCase);
+
+        return new Uri(
+            $"{host}/realtime/v1/websocket?apikey={Uri.EscapeDataString(settings.PublishableKey)}&vsn=1.0.0");
+    }
+
+    /// <summary>A fresh JWT for the channel; the password is unsealed only for this sign-in.</summary>
+    private static async Task<string?> SignInForRealtimeAsync()
+    {
+        var settings = new GallerySync.Core.SettingsStore().Load();
+        if (settings is null) return null;
+
+        using var client = new GallerySync.Core.SupabaseClient(settings.ProjectUrl, settings.PublishableKey);
+        await client.SignInAsync(
+            settings.Email,
+            GallerySync.Core.SettingsStore.UnprotectPassword(settings.ProtectedPassword));
+        return client.AccessToken;
     }
 
     private static bool TryAcquire(Mutex mutex)
@@ -171,6 +210,7 @@ public partial class App : System.Windows.Application
         if (_powerHandler is not null) SystemEvents.PowerModeChanged -= _powerHandler;
 
         _scheduler?.Dispose();
+        _realtime?.Dispose();
         _showEvent?.Set();
         _tray?.Dispose();
 

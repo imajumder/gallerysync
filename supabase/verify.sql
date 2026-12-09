@@ -148,6 +148,13 @@ with checks as (
          coalesce((select 'video/mp4' = any (allowed_mime_types)
                      from storage.buckets where id = 'photos'), false),
          'storage.buckets.allowed_mime_types'
+
+  union all
+  select 19, 'photos is in the realtime publication',
+         exists (select 1 from pg_publication_tables
+                  where pubname = 'supabase_realtime'
+                    and schemaname = 'public' and tablename = 'photos'),
+         'migrations/0003_realtime.sql'
 )
 select ord, check_name, ok, detail
   from checks
