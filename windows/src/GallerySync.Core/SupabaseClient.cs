@@ -67,6 +67,9 @@ public sealed class SupabaseClient : ICloudStore, IDisposable
 
     public string? UserId => _session?.UserId;
 
+    /// <summary>The signed-in JWT, for the Realtime channel's access_token.</summary>
+    public string? AccessToken => _session?.AccessToken;
+
     // ------------------------------------------------------------------ session
 
     public async Task SignInAsync(string email, string password, CancellationToken cancellationToken = default)
@@ -267,10 +270,21 @@ public sealed class SupabaseClient : ICloudStore, IDisposable
 
     // ----------------------------------------------------------------- objects
 
-    public async Task<Stream> DownloadAsync(string objectKey, CancellationToken cancellationToken = default)
+    public async Task<DownloadStream> DownloadAsync(
+        string objectKey,
+        long offset = 0,
+        CancellationToken cancellationToken = default)
     {
-        var response = await SendAsync(() => StorageRequest(HttpMethod.Get, objectKey), auth: true, cancellationToken)
-            .ConfigureAwait(false);
+        var response = await SendAsync(
+            () =>
+            {
+                var request = StorageRequest(HttpMethod.Get, objectKey);
+                if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset, null);
+                return request;
+            },
+            auth: true,
+            cancellationToken).ConfigureAwait(false);
+
         if (!response.IsSuccessStatusCode)
         {
             using (response)
@@ -279,8 +293,12 @@ public sealed class SupabaseClient : ICloudStore, IDisposable
             }
         }
 
+        // 206 = the range was honoured; 200 = it was ignored and the body starts
+        // at zero, which the caller must know before appending.
+        var startOffset = offset > 0 && response.StatusCode == HttpStatusCode.OK ? 0 : offset;
+
         var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        return new ResponseStream(stream, response);
+        return new DownloadStream(new ResponseStream(stream, response), startOffset);
     }
 
     public async Task<(bool Exists, long Size)> HeadObjectAsync(string objectKey, CancellationToken cancellationToken = default)

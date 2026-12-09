@@ -108,6 +108,27 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_partial_download_resumes_from_what_is_on_disk()
+    {
+        var bytes = Encoding.UTF8.GetBytes(new string('x', 5000) + "the end");
+        var row = Queue("VID_0001.mp4", "video/mp4", bytes);
+
+        var folder = Path.Combine(_root, "2026", "12");
+        Directory.CreateDirectory(folder);
+        var part = Path.Combine(folder, "VID_0001.mp4.part");
+        await File.WriteAllBytesAsync(part, bytes.Take(2000).ToArray());
+
+        var report = await Engine().RunOnceAsync();
+
+        var expected = Path.Combine(folder, "VID_0001.mp4");
+        Assert.True(File.Exists(expected));
+        Assert.Equal(row.ContentHash, Protocol.Sha256HexOfFile(expected));
+        Assert.Equal(2000, _store.LastOffset);
+        // Only the bytes that crossed the network count as egress.
+        Assert.Equal(bytes.Length - 2000, report.BytesDownloaded);
+    }
+
+    [Fact]
     public async Task A_name_taken_by_other_bytes_becomes_a_numbered_copy()
     {
         var bytes = Encoding.UTF8.GetBytes("the new photo");
@@ -152,15 +173,22 @@ public sealed class SyncEngineTests : IDisposable
                 .Take(limit)
                 .ToList());
 
-        public Task<Stream> DownloadAsync(string objectKey, CancellationToken cancellationToken = default)
+        public Task<DownloadStream> DownloadAsync(string objectKey, long offset = 0, CancellationToken cancellationToken = default)
         {
             Downloads++;
+            LastOffset = offset;
             if (!Objects.TryGetValue(objectKey, out var bytes))
             {
                 throw new StoreException(new ErrorInfo(ErrorCodes.NotFound, false, "repair"), objectKey, 404);
             }
-            return Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
+
+            var start = (int)Math.Min(offset, bytes.Length);
+            return Task.FromResult(new DownloadStream(
+                new MemoryStream(bytes, start, bytes.Length - start, writable: false),
+                start));
         }
+
+        public long LastOffset { get; private set; }
 
         public Task<(bool Exists, long Size)> HeadObjectAsync(string objectKey, CancellationToken cancellationToken = default) =>
             Task.FromResult(Objects.TryGetValue(objectKey, out var bytes) ? (true, bytes.LongLength) : (false, 0L));

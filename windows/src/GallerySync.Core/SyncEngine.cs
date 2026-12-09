@@ -121,10 +121,31 @@ public sealed class SyncEngine(
 
         for (var attempt = 1; attempt <= 2; attempt++)
         {
+            // Resume what an earlier attempt - or an earlier run after a drop -
+            // already wrote. The hash at the end covers the whole file either way.
+            var existing = File.Exists(part) ? new FileInfo(part).Length : 0;
+            if (existing >= row.ByteSize)
+            {
+                // Longer than the object: stale or corrupt, so start over.
+                File.Delete(part);
+                existing = 0;
+            }
+
             try
             {
-                await using var source = await store.DownloadAsync(row.ObjectKey, cancellationToken).ConfigureAwait(false);
-                var sink = HashingFileStream.Create(part);
+                var download = await store.DownloadAsync(row.ObjectKey, existing, cancellationToken).ConfigureAwait(false);
+                await using var source = download.Content;
+
+                if (download.StartOffset != existing)
+                {
+                    // The server ignored the range and sent the whole object.
+                    if (File.Exists(part)) File.Delete(part);
+                    existing = 0;
+                }
+
+                var sink = existing > 0
+                    ? HashingFileStream.CreateAppending(part)
+                    : HashingFileStream.Create(part);
                 try
                 {
                     await source.CopyToAsync(sink, 81920, cancellationToken).ConfigureAwait(false);
@@ -143,7 +164,8 @@ public sealed class SyncEngine(
                     File.Move(part, target, overwrite: false);
                     ApplyTimestamps(target, row.WhenUtc);
 
-                    report.BytesDownloaded += size;
+                    // Only the bytes that crossed the network count as egress.
+                    report.BytesDownloaded += size - existing;
                     report.Downloaded++;
                     return;
                 }
@@ -152,17 +174,14 @@ public sealed class SyncEngine(
                     await sink.DisposeAsync().ConfigureAwait(false);
                 }
             }
-            catch (StoreException exception) when (exception.Code == ErrorCodes.HashMismatch && attempt == 1)
+            catch (StoreException exception) when (exception.Code == ErrorCodes.HashMismatch)
             {
                 // §5.5: delete the .part, retry once, then leave the row uploaded and surface it.
                 if (File.Exists(part)) File.Delete(part);
-                log($"hash mismatch reading {row.ObjectKey}; retrying once");
+                if (attempt == 1) log($"hash mismatch reading {row.ObjectKey}; retrying once");
             }
-            catch
-            {
-                if (File.Exists(part)) File.Delete(part);
-                throw;
-            }
+            // Any other failure keeps the .part: the next run resumes instead of
+            // re-downloading the whole video.
         }
 
         throw new StoreException(

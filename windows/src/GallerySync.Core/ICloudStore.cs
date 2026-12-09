@@ -1,5 +1,11 @@
 namespace GallerySync.Core;
 
+/// <summary>A download body and the object offset it starts at.</summary>
+public sealed record DownloadStream(Stream Content, long StartOffset) : IAsyncDisposable
+{
+    public ValueTask DisposeAsync() => Content.DisposeAsync();
+}
+
 /// <summary>
 /// What the laptop needs from a backend. Both apps implement one store interface so a second
 /// backend is additive; v1 has exactly one implementation, <see cref="SupabaseClient"/>.
@@ -14,8 +20,12 @@ public interface ICloudStore
     /// <summary>Rows in one state, oldest first (§5.4).</summary>
     Task<IReadOnlyList<PhotoRow>> ListByStateAsync(string state, int limit = 20, CancellationToken cancellationToken = default);
 
-    /// <summary>The object's bytes; the caller hashes them before trusting them (§5.5).</summary>
-    Task<Stream> DownloadAsync(string objectKey, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// The object's bytes from [offset] (§5.5). StartOffset is where the stream
+    /// actually begins: the server may ignore a range and send the whole object,
+    /// and the caller must then restart its partial file instead of appending.
+    /// </summary>
+    Task<DownloadStream> DownloadAsync(string objectKey, long offset = 0, CancellationToken cancellationToken = default);
 
     /// <summary>HEAD, with the size when the object is there (§5.6).</summary>
     Task<(bool Exists, long Size)> HeadObjectAsync(string objectKey, CancellationToken cancellationToken = default);

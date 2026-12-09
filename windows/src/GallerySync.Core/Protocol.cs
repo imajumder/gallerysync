@@ -189,14 +189,41 @@ public sealed class ProtocolException(string code, string message) : Exception($
 public sealed class HashingFileStream : Stream
 {
     private readonly FileStream _inner;
-    private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+    private readonly IncrementalHash _hash;
     private string? _digest;
     private bool _disposed;
 
-    private HashingFileStream(FileStream inner) => _inner = inner;
+    private HashingFileStream(FileStream inner, IncrementalHash hash)
+    {
+        _inner = inner;
+        _hash = hash;
+    }
 
-    public static HashingFileStream Create(string path) =>
-        new(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.WriteThrough));
+    public static HashingFileStream Create(string path) => new(
+        new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.WriteThrough),
+        IncrementalHash.CreateHash(HashAlgorithmName.SHA256));
+
+    /// <summary>
+    /// Continues a partial download: the bytes already on disk are hashed first,
+    /// so the digest at the end still covers the whole file.
+    /// </summary>
+    public static HashingFileStream CreateAppending(string path)
+    {
+        var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using (var existing = File.OpenRead(path))
+        {
+            var buffer = new byte[64 * 1024];
+            int read;
+            while ((read = existing.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                hash.AppendData(buffer, 0, read);
+            }
+        }
+
+        return new HashingFileStream(
+            new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.WriteThrough),
+            hash);
+    }
 
     /// <summary>Lowercase hex of everything written so far. Flushes and closes first.</summary>
     public string FinishAndDigest()
