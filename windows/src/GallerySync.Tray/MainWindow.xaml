@@ -104,7 +104,7 @@
                     </Border>
                     <TextBlock x:Name="SidebarCountText" Text="No photos synced yet"
                                Style="{StaticResource CaptionText}" Margin="2,8,0,0" />
-                    <TextBlock x:Name="VersionText" Text="v0.1.6" Style="{StaticResource CaptionText}"
+                    <TextBlock x:Name="VersionText" Text="v0.1.7" Style="{StaticResource CaptionText}"
                                Margin="2,10,0,0" />
                 </StackPanel>
             </DockPanel>
