@@ -8,6 +8,7 @@ import com.galleriesync.GallerySyncApp
 import com.galleriesync.core.AuthSession
 import com.galleriesync.core.ErrorCodes
 import com.galleriesync.core.MAX_BYTE_SIZE
+import com.galleriesync.core.Mime
 import com.galleriesync.core.NewPhoto
 import com.galleriesync.core.Protocol
 import com.galleriesync.core.ProtocolViolation
@@ -26,6 +27,9 @@ import com.galleriesync.sync.SessionProvider
 import com.galleriesync.sync.SupabaseApi
 import com.galleriesync.sync.SupabasePhotoTransport
 import com.galleriesync.sync.Uploader
+import com.galleriesync.sync.VideoCompressionPolicy
+import com.galleriesync.sync.VideoCompressor
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
@@ -46,6 +50,8 @@ import java.time.Instant
  * scan finds nothing, because that is exactly the interrupted case.
  */
 class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+
+    private val compressor by lazy { VideoCompressor(applicationContext) }
 
     private data class Outcome(
         val result: Result,
@@ -177,6 +183,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 transport = SupabasePhotoTransport(api),
                 queue = app.queue,
                 openStream = ::openStream,
+                onUploaded = ::deleteTemporaryCopy,
             ).run(session)
         }
 
@@ -210,6 +217,9 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             val created = createServerRow(api, session, settings, row) ?: continue
             app.queue.attachServerRow(row.contentHash, created)
         }
+
+        // A cancelled transcode or a pruned row can leave a compressed copy behind.
+        compressor.prune()
 
         val preferences = app.settings.load()
         var skipped = 0
@@ -290,22 +300,23 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         settings: ConnectionSettings,
         item: MediaItem,
     ): Capture {
-        if (!MediaScanner.isSyncable(item)) return Capture.SKIPPED
+        if (!Mime.isSupported(item.mimeType)) return Capture.SKIPPED
 
-        val digest = digestOf(item) ?: return Capture.SKIPPED
+        val prepared = prepare(item) ?: return Capture.SKIPPED
+        val digest = digestOf(prepared.uri) ?: return Capture.SKIPPED
         val known = app.queue.findByHash(digest.hash)
         if (known?.serverId != null) return Capture.CAPTURED
         if (known != null && known.isTerminal) return Capture.CAPTURED
 
-        val objectKey = Protocol.objectKey(session.userId, digest.hash, item.mimeType)
+        val objectKey = Protocol.objectKey(session.userId, digest.hash, prepared.mimeType)
         if (known == null) {
             app.queue.insert(
                 QueuedPhoto(
                     contentHash = digest.hash,
                     objectKey = objectKey,
-                    uri = item.uri,
+                    uri = prepared.uri,
                     displayName = item.displayName,
-                    mimeType = item.mimeType,
+                    mimeType = prepared.mimeType,
                     byteSize = digest.byteSize,
                     capturedAtMs = item.dateAddedSeconds * 1000,
                     state = QueueStage.LOCAL,
@@ -396,9 +407,43 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         }
     }
 
-    /** Streams the image once: the hash is the identity, so it must be of the exact bytes. */
-    private fun digestOf(item: MediaItem): Digest? {
-        val stream = openStream(item.uri) ?: return null
+    /** What will actually be hashed and queued: the gallery item, or its compressed copy. */
+    private data class Prepared(val uri: String, val mimeType: String)
+
+    /**
+     * A video that would not fit the upload ceiling is transcoded first, so the
+     * queue row is created for the bytes that will really be sent (the row's
+     * hash and key are immutable). Null means the item is skipped: too long to
+     * compress, or the encoder failed.
+     */
+    private suspend fun prepare(item: MediaItem): Prepared? {
+        if (!item.mimeType.startsWith("video/") || item.sizeBytes <= VideoCompressionPolicy.COMPRESS_ABOVE_BYTES) {
+            return Prepared(item.uri, item.mimeType)
+        }
+
+        val metadata = compressor.metadata(item.uri) ?: return Prepared(item.uri, item.mimeType)
+        return when (val decision = VideoCompressionPolicy.decide(
+            item.sizeBytes, metadata.durationMs, metadata.width, metadata.height,
+        )) {
+            VideoCompressionPolicy.Decision.SendAsIs -> Prepared(item.uri, item.mimeType)
+            VideoCompressionPolicy.Decision.Skip -> null
+            is VideoCompressionPolicy.Decision.Compress -> {
+                val output = compressor.compress(item.uri, decision.target) ?: return null
+                Log.i(TAG, "compressed ${item.displayName} to ${output.length()} bytes")
+                Prepared("file://${output.absolutePath}", "video/mp4")
+            }
+        }
+    }
+
+    /** The compressed copy exists only until its bytes are safely in the bucket. */
+    private fun deleteTemporaryCopy(photo: QueuedPhoto) {
+        if (!photo.uri.startsWith("file:")) return
+        runCatching { File(android.net.Uri.parse(photo.uri).path!!).delete() }
+    }
+
+    /** Streams the media once: the hash is the identity, so it must be of the exact bytes. */
+    private fun digestOf(uri: String): Digest? {
+        val stream = openStream(uri) ?: return null
 
         stream.use {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -422,7 +467,13 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     private fun openStream(uri: String): InputStream? = runCatching {
-        applicationContext.contentResolver.openInputStream(android.net.Uri.parse(uri))
+        val parsed = android.net.Uri.parse(uri)
+        // A compressed copy is a plain file in the cache, not a content URI.
+        if (parsed.scheme == "file") {
+            File(parsed.path!!).inputStream()
+        } else {
+            applicationContext.contentResolver.openInputStream(parsed)
+        }
     }.getOrNull()
 
     private fun StoreFailure.toResult(): Result = when {

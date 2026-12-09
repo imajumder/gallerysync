@@ -97,6 +97,10 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
 
+    // Video transcoding for the 50 MB upload ceiling; official and Apache-2.0.
+    implementation(libs.androidx.media3.transformer)
+    implementation(libs.androidx.media3.effect)
+
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.okhttp.mockwebserver)

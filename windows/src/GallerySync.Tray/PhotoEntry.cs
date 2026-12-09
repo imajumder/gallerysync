@@ -22,7 +22,12 @@ public sealed class PhotoEntry : INotifyPropertyChanged
         Name = file.Name;
         IsVideo = VideoExtensions.Contains(file.Extension.ToLowerInvariant());
         Detail = $"{(IsVideo ? "video · " : "")}{FormatSize(file.Length)} · {file.LastWriteTime:d MMM yyyy}";
-        Thumbnail = IsVideo ? VideoPlaceholder() : TryLoad(file.FullName);
+
+        // Three chances: WPF's own decoder, then the Windows shell (a real
+        // video frame or a HEIC preview), then the drawn play card.
+        Thumbnail = TryLoad(file.FullName)
+            ?? ShellThumbnail.TryGet(file.FullName, 320)
+            ?? (IsVideo ? VideoPlaceholder() : null);
     }
 
     public string Path { get; }
@@ -30,8 +35,8 @@ public sealed class PhotoEntry : INotifyPropertyChanged
     public string Detail { get; }
     public bool IsVideo { get; }
 
-    /// <summary>Null when WPF has no decoder for the format (HEIC, a broken file).</summary>
-    public BitmapImage? Thumbnail { get; }
+    /// <summary>Null only when neither WPF nor the shell can produce one.</summary>
+    public BitmapSource? Thumbnail { get; }
 
     private bool _selected;
 

@@ -49,7 +49,7 @@ create table if not exists public.photos (
   -- Content-addressed: <owner_id>/<first 2 hex chars>/<hash>.<ext>
   -- Deterministic, so a retried upload is the same object, not a second copy.
   object_key        text        not null
-                                check (object_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{2}/[0-9a-f]{64}\.(jpg|png|webp|heic|heif)$'),
+                                check (object_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{2}/[0-9a-f]{64}\.(jpg|png|webp|heic|heif|mp4|3gp|webm|mov)$'),
 
   -- Metadata only. The filename never enters the object key (no encoding
   -- surprises, no collisions, no path traversal) and is re-sanitised on Windows.

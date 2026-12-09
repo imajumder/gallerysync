@@ -29,8 +29,8 @@ with checks as (
          'public.photos' as detail
 
   union all
-  select 2, 'schema_version is 1 or newer',
-         coalesce((select version >= 1 from public.schema_version where id = 1), false),
+  select 2, 'schema_version is 2 or newer (videos)',
+         coalesce((select version >= 2 from public.schema_version where id = 1), false),
          coalesce((select 'version ' || version::text from public.schema_version where id = 1), 'no row')
 
   union all
@@ -124,6 +124,30 @@ with checks as (
              and policyname like 'photos_%'
              and 'anon' = any(roles)) = 0,
          'only the authenticated role may touch the bucket'
+
+  -- The video gates: a project can look perfect and still refuse every video
+  -- row if any one of these three is the old image-only rule.
+  union all
+  select 16, 'mime_type check accepts video',
+         coalesce((select pg_get_constraintdef(oid) ilike '%video/mp4%'
+                     from pg_constraint
+                    where conrelid = to_regclass('public.photos')
+                      and conname = 'photos_mime_type_check'), false),
+         'photos_mime_type_check must list video/mp4'
+
+  union all
+  select 17, 'object_key check accepts video',
+         coalesce((select pg_get_constraintdef(oid) ilike '%mp4%'
+                     from pg_constraint
+                    where conrelid = to_regclass('public.photos')
+                      and conname = 'photos_object_key_check'), false),
+         'photos_object_key_check must allow .mp4'
+
+  union all
+  select 18, 'bucket accepts video',
+         coalesce((select 'video/mp4' = any (allowed_mime_types)
+                     from storage.buckets where id = 'photos'), false),
+         'storage.buckets.allowed_mime_types'
 )
 select ord, check_name, ok, detail
   from checks

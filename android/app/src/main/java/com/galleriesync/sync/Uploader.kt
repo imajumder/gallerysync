@@ -175,6 +175,8 @@ class Uploader(
     private val openStream: (String) -> InputStream?,
     private val sleeper: suspend (Long) -> Unit = { delay(it) },
     private val attemptsPerRun: Int = UploadPolicy.MAX_ATTEMPTS,
+    /** Called once a photo's bytes are safely in the bucket; the worker deletes a compressed copy here. */
+    private val onUploaded: suspend (QueuedPhoto) -> Unit = {},
 ) {
 
     /**
@@ -274,6 +276,7 @@ class Uploader(
         }
 
         queue.compareAndSet(photo.contentHash, QueueStage.PENDING, QueueStage.UPLOADED)
+        onUploaded(photo)
         return if (sentNow) UploadOutcome.UPLOADED else UploadOutcome.ALREADY
     }
 
