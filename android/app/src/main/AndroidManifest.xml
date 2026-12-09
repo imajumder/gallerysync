@@ -48,6 +48,13 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+
+        <!-- The "Skip video" action on the compression notification. -->
+        <receiver android:name=".sync.SkipCompressionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.galleriesync.SKIP_COMPRESSION" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

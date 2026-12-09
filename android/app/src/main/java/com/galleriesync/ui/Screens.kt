@@ -7,7 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -75,9 +77,12 @@ import com.galleriesync.ui.components.Tone
 import com.galleriesync.ui.components.WarningCard
 import com.galleriesync.ui.theme.Motion
 import com.galleriesync.work.Quota
+import com.galleriesync.work.SharedIntake
 import com.galleriesync.work.SyncScheduling
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -488,6 +493,20 @@ fun StatusScreen(
     // the Keystore, and this screen recomposes every two seconds.
     val settings = remember { app.credentials.load() }
 
+    // The system photo picker: send specific photos or videos now, whatever
+    // the watermark says. The bytes are copied before a worker can run.
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(20),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val items = withContext(Dispatchers.IO) { uris.mapNotNull { SharedIntake.copy(context, it) } }
+            if (items.isEmpty()) return@launch
+            SyncScheduling.runShared(context, app.settings.load(), items)
+            Toast.makeText(context, "Queued - syncing in the background", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             counts = app.queue.counts()
@@ -649,6 +668,18 @@ fun StatusScreen(
             if (access != AccessLevel.FULL) {
                 TextAction("Photo access", onClick = onOpenPermissions)
             }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextAction(
+                "Send photos now",
+                onClick = {
+                    picker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                    )
+                },
+            )
         }
 
         Spacer(Modifier.height(4.dp))

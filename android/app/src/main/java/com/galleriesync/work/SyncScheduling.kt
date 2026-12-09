@@ -19,9 +19,9 @@ object SyncScheduling {
     private const val UNIQUE_NOW = "gallery-sync-now"
     private const val UNIQUE_SHARED = "gallery-sync-shared"
 
-    const val KEY_SHARED_PATH = "shared_path"
-    const val KEY_SHARED_MIME = "shared_mime"
-    const val KEY_SHARED_NAME = "shared_name"
+    const val KEY_SHARED_PATHS = "shared_paths"
+    const val KEY_SHARED_MIMES = "shared_mimes"
+    const val KEY_SHARED_NAMES = "shared_names"
     const val KEY_SHARED_CAPTURED = "shared_captured"
 
     /**
@@ -88,15 +88,15 @@ object SyncScheduling {
     fun runShared(
         context: Context,
         preferences: SyncPreferences,
-        path: String,
-        mimeType: String,
-        displayName: String,
-        capturedAtMs: Long,
+        items: List<SharedIntake.Item>,
+        capturedAtMs: Long = System.currentTimeMillis(),
     ) {
+        if (items.isEmpty()) return
+
         val data = workDataOf(
-            KEY_SHARED_PATH to path,
-            KEY_SHARED_MIME to mimeType,
-            KEY_SHARED_NAME to displayName,
+            KEY_SHARED_PATHS to items.map { it.path }.toTypedArray(),
+            KEY_SHARED_MIMES to items.map { it.mimeType }.toTypedArray(),
+            KEY_SHARED_NAMES to items.map { it.name }.toTypedArray(),
             KEY_SHARED_CAPTURED to capturedAtMs,
         )
 

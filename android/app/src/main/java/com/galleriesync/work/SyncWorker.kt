@@ -222,26 +222,28 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         compressor.prune()
         pruneSharedCopies()
 
-        // A shared photo or video: explicit intent, so neither the folder policy
-        // nor the watermark applies - the user pointed at this exact item.
-        inputData.getString(SyncScheduling.KEY_SHARED_PATH)?.let { path ->
+        // Shared or picked photos and videos: explicit intent, so neither the
+        // folder policy nor the watermark applies - the user pointed at these.
+        val sharedPaths = inputData.getStringArray(SyncScheduling.KEY_SHARED_PATHS).orEmpty()
+        val sharedMimes = inputData.getStringArray(SyncScheduling.KEY_SHARED_MIMES).orEmpty()
+        val sharedNames = inputData.getStringArray(SyncScheduling.KEY_SHARED_NAMES).orEmpty()
+        val capturedAtMs = inputData.getLong(SyncScheduling.KEY_SHARED_CAPTURED, System.currentTimeMillis())
+
+        sharedPaths.forEachIndexed { index, path ->
             val file = File(android.net.Uri.parse(path).path!!)
-            if (file.exists()) {
-                capture(
-                    api, session, app, settings,
-                    MediaItem(
-                        id = 0,
-                        uri = path,
-                        dateAddedSeconds = inputData.getLong(
-                            SyncScheduling.KEY_SHARED_CAPTURED,
-                            System.currentTimeMillis(),
-                        ) / 1000,
-                        displayName = inputData.getString(SyncScheduling.KEY_SHARED_NAME) ?: file.name,
-                        mimeType = inputData.getString(SyncScheduling.KEY_SHARED_MIME) ?: "image/jpeg",
-                        sizeBytes = file.length(),
-                    ),
-                )
-            }
+            if (!file.exists()) return@forEachIndexed
+
+            capture(
+                api, session, app, settings,
+                MediaItem(
+                    id = 0,
+                    uri = path,
+                    dateAddedSeconds = capturedAtMs / 1000,
+                    displayName = sharedNames.getOrNull(index) ?: file.name,
+                    mimeType = sharedMimes.getOrNull(index) ?: "image/jpeg",
+                    sizeBytes = file.length(),
+                ),
+            )
         }
 
         val preferences = app.settings.load()
@@ -451,7 +453,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             VideoCompressionPolicy.Decision.SendAsIs -> Prepared(item.uri, item.mimeType)
             VideoCompressionPolicy.Decision.Skip -> null
             is VideoCompressionPolicy.Decision.Compress -> {
-                val output = compressor.compress(item.uri, decision.target) ?: return null
+                val output = compressor.compress(item.uri, decision.target, item.displayName) ?: return null
                 Log.i(TAG, "compressed ${item.displayName} to ${output.length()} bytes")
                 Prepared("file://${output.absolutePath}", "video/mp4")
             }

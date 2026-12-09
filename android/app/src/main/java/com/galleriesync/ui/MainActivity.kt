@@ -3,7 +3,6 @@ package com.galleriesync.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -36,12 +35,12 @@ import com.galleriesync.media.MediaStoreSource
 import com.galleriesync.pairing.PairingPayload
 import com.galleriesync.ui.theme.GallerySyncTheme
 import com.galleriesync.ui.theme.Motion
+import com.galleriesync.work.SharedIntake
 import com.galleriesync.work.SyncScheduling
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * One activity, a handful of screens, and no navigation library: setup is a
@@ -100,35 +99,12 @@ class MainActivity : ComponentActivity() {
 
         val app = application as GallerySyncApp
         lifecycleScope.launch {
-            val copied = withContext(Dispatchers.IO) { copyToCache(uri, mimeType) } ?: return@launch
+            val item = withContext(Dispatchers.IO) { SharedIntake.copy(this@MainActivity, uri) } ?: return@launch
 
-            SyncScheduling.runShared(
-                this@MainActivity,
-                app.settings.load(),
-                copied.uri,
-                mimeType,
-                copied.name,
-                copied.capturedAtMs,
-            )
+            SyncScheduling.runShared(this@MainActivity, app.settings.load(), listOf(item))
             Toast.makeText(this@MainActivity, "Queued - syncing in the background", Toast.LENGTH_SHORT).show()
         }
     }
-
-    private data class SharedFile(val uri: String, val name: String, val capturedAtMs: Long)
-
-    private fun copyToCache(uri: Uri, mimeType: String): SharedFile? = runCatching {
-        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            ?: "shared-${System.currentTimeMillis()}.${if (mimeType.startsWith("video/")) "mp4" else "jpg"}"
-
-        val directory = File(cacheDir, "shared").apply { mkdirs() }
-        val target = File(directory, "${System.currentTimeMillis()}-$name")
-        contentResolver.openInputStream(uri)!!.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        }
-
-        SharedFile(Uri.fromFile(target).toString(), name, System.currentTimeMillis())
-    }.getOrNull()
 }
 
 enum class Step { ONBOARDING, PERMISSIONS, BATTERY, SETTINGS, QUEUE, STATUS }
