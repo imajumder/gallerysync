@@ -321,6 +321,13 @@ fun SettingsScreen(initial: SyncPreferences, onSaved: (SyncPreferences) -> Unit,
             SwitchRow("Downloads", preferences.includeDownloads) {
                 preferences = preferences.copy(includeDownloads = it)
             }
+            SwitchRow(
+                "Videos",
+                preferences.includeVideos,
+                description = "From the same folders. The free plan's 50 MB upload limit still applies.",
+            ) {
+                preferences = preferences.copy(includeVideos = it)
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -590,7 +597,7 @@ internal fun requiredPermissions(): Array<String> {
     }
 
     return if (Build.VERSION.SDK_INT >= 33) {
-        media + Manifest.permission.POST_NOTIFICATIONS
+        media + Manifest.permission.READ_MEDIA_VIDEO + Manifest.permission.POST_NOTIFICATIONS
     } else {
         media
     }

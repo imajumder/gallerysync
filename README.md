@@ -45,7 +45,7 @@ The phone uploads a new photo and marks its row `uploaded`. The laptop downloads
 
 ### On your phone (Android)
 
-- **Automatic capture** of new camera photos - a content trigger for speed, a 15-minute periodic check as the safety net, and a watermark so nothing is missed or sent twice.
+- **Automatic capture** of new camera photos and videos - a content trigger for speed, a 15-minute periodic check as the safety net, and per-library watermarks so nothing is missed or sent twice. (The Free plan caps an upload at 50 MB, so long videos are skipped, not failed.)
 - **Read-only by design**: it never deletes, moves or edits anything in your gallery.
 - **Full library or "selected photos"** - if Android only granted a subset, the app says so plainly instead of pretending it can see the rest.
 - **Resumable uploads (TUS)** for files over 6 MiB, streamed straight from the gallery - a 50 MB photo never sits in memory.

@@ -3,8 +3,8 @@ package com.galleriesync.core
 import java.io.InputStream
 import java.security.MessageDigest
 
-/** Protocol version stamped in the server's `schema_version`; both clients check it. */
-const val PROTOCOL_VERSION = 1
+/** Protocol version stamped in the server's `schema_version`; both clients check it. v2 adds video types. */
+const val PROTOCOL_VERSION = 2
 
 /** The Free-plan ceiling from §2. Larger files are refused before any network call. */
 const val MAX_BYTE_SIZE = 52_428_800L
@@ -26,6 +26,10 @@ object Mime {
         "image/webp" to "webp",
         "image/heic" to "heic",
         "image/heif" to "heif",
+        "video/mp4" to "mp4",
+        "video/3gpp" to "3gp",
+        "video/webm" to "webm",
+        "video/quicktime" to "mov",
     )
 
     val supported: Set<String> get() = extensionByType.keys
@@ -51,6 +55,10 @@ object Mime {
             "webp" -> "image/webp"
             "heic" -> "image/heic"
             "heif" -> "image/heif"
+            "mp4" -> "video/mp4"
+            "3gp" -> "video/3gpp"
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
             else -> "image/jpeg"
         }
     }

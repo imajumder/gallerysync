@@ -42,7 +42,9 @@ create table if not exists public.photos (
                                 check (byte_size > 0 and byte_size <= 52428800),
   mime_type         text        not null
                                 check (mime_type in ('image/jpeg', 'image/png',
-                                                     'image/webp', 'image/heic', 'image/heif')),
+                                                     'image/webp', 'image/heic', 'image/heif',
+                                                     'video/mp4', 'video/3gpp',
+                                                     'video/webm', 'video/quicktime')),
 
   -- Content-addressed: <owner_id>/<first 2 hex chars>/<hash>.<ext>
   -- Deterministic, so a retried upload is the same object, not a second copy.
@@ -222,15 +224,16 @@ revoke all on function public.prune_purged_tombstones(integer) from public;
 grant execute on function public.prune_purged_tombstones(integer) to authenticated;
 
 -- ------------------------------------------------------------- storage bucket
--- Private, 50 MB cap (the Free plan maximum), images only. `public = false` is
--- re-asserted on every run so an accidental flip in the dashboard is undone.
+-- Private, 50 MB cap (the Free plan maximum), photos and videos. `public = false`
+-- is re-asserted on every run so an accidental flip in the dashboard is undone.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'photos',
   'photos',
   false,
   52428800,
-  array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+  array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+        'video/mp4', 'video/3gpp', 'video/webm', 'video/quicktime']
 )
 on conflict (id) do update
   set public             = false,
@@ -267,8 +270,9 @@ create policy photos_objects_delete_own on storage.objects
          and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 -- --------------------------------------------------------------- version stamp
+-- 2 = the video MIME types. A project still on 1 runs migrations/0002 first.
 insert into public.schema_version (id, version)
-values (1, 1)
+values (1, 2)
 on conflict (id) do update
   set version    = greatest(public.schema_version.version, excluded.version),
       applied_at = now();

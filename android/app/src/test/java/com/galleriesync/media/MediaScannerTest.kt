@@ -62,7 +62,8 @@ class MediaScannerTest {
         assertEquals("too-large", MediaScanner.whyNotSyncable(item(2, 1, size = MAX_BYTE_SIZE + 1)))
         assertEquals("unsupported-type", MediaScanner.whyNotSyncable(item(3, 1, mime = "image/gif")))
         assertEquals("empty", MediaScanner.whyNotSyncable(item(4, 1, size = 0)))
-        assertFalse(MediaScanner.isSyncable(item(5, 1, mime = "video/mp4")))
+        // Protocol v2: videos are supported, under the same 50 MiB ceiling.
+        assertTrue(MediaScanner.isSyncable(item(5, 1, mime = "video/mp4")))
     }
 
     @Test
@@ -87,6 +88,15 @@ class MediaScannerTest {
         assertTrue(MediaFolders.isIncluded(MediaFolder.SCREENSHOTS, optedIn))
         assertTrue(MediaFolders.isIncluded(MediaFolder.WHATSAPP, optedIn))
         assertTrue(MediaFolders.isIncluded(MediaFolder.DOWNLOADS, optedIn))
+    }
+
+    @Test
+    fun `video selection is id-based even when the device reports no dates`() {
+        // Samsung returns NULL DATE_ADDED for video rows; MediaStore ids still grow.
+        val items = listOf(item(10, 0), item(3, 0), item(7, 0))
+        val result = MediaScanner.select(items, Watermark(0, 5), limit = 10, byId = true)
+        assertEquals(listOf(7L, 10L), result.newItems.map { it.id })
+        assertEquals(Watermark(0, 10), result.watermark)
     }
 
     @Test

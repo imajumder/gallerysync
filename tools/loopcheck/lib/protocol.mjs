@@ -4,7 +4,7 @@
 
 import crypto from 'node:crypto';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const TUS_THRESHOLD_BYTES = 6 * 1024 * 1024;
 export const MAX_FILENAME_CHARS = 120;
@@ -19,6 +19,10 @@ const MIME_EXT = Object.freeze({
   'image/webp': 'webp',
   'image/heic': 'heic',
   'image/heif': 'heif',
+  'video/mp4': 'mp4',
+  'video/3gpp': '3gp',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
 });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

@@ -14,8 +14,11 @@ import { readJson, writeJsonAtomic, writeFileAtomic } from './journal.mjs';
 import { StoreError } from './errors.mjs';
 
 const HASH_RE = /^[0-9a-f]{64}$/;
-const MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
-const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{2}\/[0-9a-f]{64}\.(jpg|png|webp|heic|heif)$/;
+const MIME_TYPES = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+  'video/mp4', 'video/3gpp', 'video/webm', 'video/quicktime',
+]);
+const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{2}\/[0-9a-f]{64}\.(jpg|png|webp|heic|heif|mp4|3gp|webm|mov)$/;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const nowIso = () => new Date().toISOString();

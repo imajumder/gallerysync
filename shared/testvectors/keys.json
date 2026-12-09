@@ -31,6 +31,13 @@
       "objectKey": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31/58/5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03.webp"
     },
     {
+      "name": "video-mp4",
+      "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
+      "contentHash": "ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498",
+      "mimeType": "video/mp4",
+      "objectKey": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31/ef/ef3dba5c3bdd36aca927ea308698337ea2caa98af1c3dd94c3e6baa53a1a1498.mp4"
+    },
+    {
       "name": "uppercase-hash-is-rejected",
       "ownerId": "0b7b1f4e-9a3c-4e6b-8f2d-1c5a7e9b0d31",
       "contentHash": "EF3DBA5C3BDD36ACA927EA308698337EA2CAA98AF1C3DD94C3E6BAA53A1A1498",

@@ -423,7 +423,8 @@ public partial class MainWindow : System.Windows.Window
             var files = new DirectoryInfo(root)
                 .EnumerateFiles("*", SearchOption.AllDirectories)
                 .Where(file => file.Extension.ToLowerInvariant()
-                    is ".jpg" or ".jpeg" or ".png" or ".webp" or ".heic" or ".heif")
+                    is ".jpg" or ".jpeg" or ".png" or ".webp" or ".heic" or ".heif"
+                    or ".mp4" or ".3gp" or ".webm" or ".mov")
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .Take(500);
 
@@ -447,7 +448,17 @@ public partial class MainWindow : System.Windows.Window
 
     private void PhotoThumbnail_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PhotoEntry photo } && photo.Thumbnail is not null)
+        if (sender is not FrameworkElement { DataContext: PhotoEntry photo }) return;
+
+        if (photo.IsVideo)
+        {
+            // WPF cannot render a video frame: hand it to the system player.
+            Process.Start(new ProcessStartInfo(photo.Path) { UseShellExecute = true });
+            e.Handled = true;
+            return;
+        }
+
+        if (photo.Thumbnail is not null)
         {
             ShowPhoto(photo);
             e.Handled = true;

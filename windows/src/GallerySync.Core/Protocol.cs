@@ -11,7 +11,7 @@ namespace GallerySync.Core;
 /// </summary>
 public static partial class Protocol
 {
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>The Free-plan ceiling: 50 MiB, rejected on the producer before any network call.</summary>
     public const long MaxUploadBytes = 50L * 1024 * 1024;
@@ -27,6 +27,10 @@ public static partial class Protocol
         ["image/webp"] = "webp",
         ["image/heic"] = "heic",
         ["image/heif"] = "heif",
+        ["video/mp4"] = "mp4",
+        ["video/3gpp"] = "3gp",
+        ["video/webm"] = "webm",
+        ["video/quicktime"] = "mov",
     };
 
     private static readonly Dictionary<(string From, string To), string[]> AllowedTransitions = new()

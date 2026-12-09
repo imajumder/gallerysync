@@ -29,17 +29,20 @@ object MediaScanner {
      * order. The watermark only moves past items actually returned, so hitting
      * [limit] leaves the rest for the next pass instead of skipping them.
      */
-    fun select(items: List<MediaItem>, watermark: Watermark, limit: Int = 20): ScanResult {
+    fun select(items: List<MediaItem>, watermark: Watermark, limit: Int = 20, byId: Boolean = false): ScanResult {
         if (limit <= 0) return ScanResult(emptyList(), watermark)
 
+        // Some devices return NULL DATE_ADDED for video rows (Samsung does),
+        // so the video library is ordered and watermarked by MediaStore id,
+        // which only grows as files are added.
         val fresh = items.asSequence()
-            .filter { it.isNewerThan(watermark) }
-            .sortedWith(compareBy({ it.dateAddedSeconds }, { it.id }))
+            .filter { if (byId) it.id > watermark.id else it.isNewerThan(watermark) }
+            .sortedWith(if (byId) compareBy { it.id } else compareBy({ it.dateAddedSeconds }, { it.id }))
             .take(limit)
             .toList()
 
         val last = fresh.lastOrNull() ?: return ScanResult(emptyList(), watermark)
-        return ScanResult(fresh, Watermark(last.dateAddedSeconds, last.id))
+        return ScanResult(fresh, if (byId) Watermark(0, last.id) else Watermark(last.dateAddedSeconds, last.id))
     }
 
     /** Protocol §2: 1 … 50 MiB and one of the five supported types. */

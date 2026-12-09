@@ -16,6 +16,7 @@ data class SyncPreferences(
     val includeScreenshots: Boolean = false,
     val includeWhatsApp: Boolean = false,
     val includeDownloads: Boolean = false,
+    val includeVideos: Boolean = true,
     val backfillBeforeSetup: Boolean = false,
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)

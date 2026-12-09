@@ -31,12 +31,34 @@ class WatermarkStore(context: Context) {
             .apply()
     }
 
+    // Videos live in a different MediaStore table, so their ids and timestamps
+    // are a different order: they need their own watermark or one kind would
+    // silently skip items of the other.
+    fun getVideo() = Watermark(
+        dateAddedSeconds = prefs.getLong(KEY_VIDEO_DATE, 0),
+        id = prefs.getLong(KEY_VIDEO_ID, 0),
+    )
+
+    fun setVideo(watermark: Watermark) {
+        prefs.edit()
+            .putLong(KEY_VIDEO_DATE, watermark.dateAddedSeconds)
+            .putLong(KEY_VIDEO_ID, watermark.id)
+            .apply()
+    }
+
+    fun isVideoInitialized(): Boolean = prefs.contains(KEY_VIDEO_DATE)
+
     fun clear() {
-        prefs.edit().remove(KEY_DATE).remove(KEY_ID).apply()
+        prefs.edit()
+            .remove(KEY_DATE).remove(KEY_ID)
+            .remove(KEY_VIDEO_DATE).remove(KEY_VIDEO_ID)
+            .apply()
     }
 
     private companion object {
         const val KEY_DATE = "watermark.date_added"
         const val KEY_ID = "watermark.id"
+        const val KEY_VIDEO_DATE = "watermark.video.date_added"
+        const val KEY_VIDEO_ID = "watermark.video.id"
     }
 }

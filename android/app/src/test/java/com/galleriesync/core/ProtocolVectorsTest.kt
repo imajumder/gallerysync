@@ -93,6 +93,7 @@ class ProtocolVectorsTest {
 
     @Test
     fun `protocol version is the one the schema stamps`() {
-        assertEquals(1, PROTOCOL_VERSION)
+        // v2 added the video MIME types (supabase/migrations/0002).
+        assertEquals(2, PROTOCOL_VERSION)
     }
 }

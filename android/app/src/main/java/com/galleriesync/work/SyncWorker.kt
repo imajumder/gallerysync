@@ -212,18 +212,58 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         val preferences = app.settings.load()
+        var skipped = 0
 
-        // First run: only photos taken after setup sync, unless backfill was
+        // First run: only media taken after setup syncs, unless backfill was
         // asked for. The watermark starts at the library's current end, so the
         // existing camera roll is not uploaded by surprise.
+        val imageWatermark = app.watermark.get()
         if (!app.watermark.isInitialized() && !preferences.backfillBeforeSetup) {
             source.newest()?.let { app.watermark.set(it) }
-            return CaptureStats()
+        } else {
+            skipped += captureBatch(
+                api, session, app, settings,
+                imageWatermark,
+                source.images(imageWatermark, preferences),
+            ) { app.watermark.set(it) }
         }
 
-        val watermark = app.watermark.get()
-        val scan = MediaScanner.select(source.images(watermark, preferences), watermark, ITEMS_PER_RUN)
-        if (scan.newItems.isEmpty()) return CaptureStats()
+        // Videos are a separate table with a separate id space, hence their own
+        // watermark; and video access is a separate permission on Android 13+.
+        if (preferences.includeVideos && source.canReadVideos()) {
+            val videoWatermark = app.watermark.getVideo()
+            if (!app.watermark.isVideoInitialized() && !preferences.backfillBeforeSetup) {
+                source.newestVideo()?.let { app.watermark.setVideo(it) }
+            } else {
+                skipped += captureBatch(
+                    api, session, app, settings,
+                    videoWatermark,
+                    source.videos(videoWatermark, preferences),
+                    byId = true,
+                ) { app.watermark.setVideo(it) }
+            }
+        }
+
+        return CaptureStats(skipped = skipped)
+    }
+
+    /**
+     * One kind of media: take up to [ITEMS_PER_RUN] newer than the watermark,
+     * queue them, and move the watermark only past what was handled. An item
+     * that stopped the run is retried next time rather than dropped.
+     */
+    private suspend fun captureBatch(
+        api: SupabaseApi,
+        session: AuthSession,
+        app: GallerySyncApp,
+        settings: ConnectionSettings,
+        watermark: Watermark,
+        items: List<MediaItem>,
+        byId: Boolean = false,
+        saveWatermark: (Watermark) -> Unit,
+    ): Int {
+        val scan = MediaScanner.select(items, watermark, ITEMS_PER_RUN, byId = byId)
+        if (scan.newItems.isEmpty()) return 0
 
         var lastDone: MediaItem? = null
         var skipped = 0
@@ -239,10 +279,8 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             }
         }
 
-        // Only move past what was actually handled: an item that stopped the
-        // run is retried next time rather than silently dropped.
-        lastDone?.let { app.watermark.set(Watermark(it.dateAddedSeconds, it.id)) }
-        return CaptureStats(skipped = skipped)
+        lastDone?.let { saveWatermark(Watermark(it.dateAddedSeconds, it.id)) }
+        return skipped
     }
 
     private suspend fun capture(

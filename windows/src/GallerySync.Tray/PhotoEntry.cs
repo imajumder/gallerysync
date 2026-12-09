@@ -1,28 +1,36 @@
 using System.ComponentModel;
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace GallerySync.Tray;
 
 /// <summary>
-/// One downloaded photo on this laptop, as the library page shows it: a small
-/// thumbnail, the name and size, and a selection flag for the bulk delete.
+/// One downloaded file on this laptop, as the library page shows it: a small
+/// thumbnail (a play card for videos), the name and size, and a selection flag
+/// for the bulk delete.
 /// </summary>
 public sealed class PhotoEntry : INotifyPropertyChanged
 {
+    private static readonly HashSet<string> VideoExtensions =
+        [".mp4", ".3gp", ".webm", ".mov"];
+
     public PhotoEntry(FileInfo file)
     {
         Path = file.FullName;
         Name = file.Name;
-        Detail = $"{FormatSize(file.Length)} · {file.LastWriteTime:d MMM yyyy}";
-        Thumbnail = TryLoad(file.FullName);
+        IsVideo = VideoExtensions.Contains(file.Extension.ToLowerInvariant());
+        Detail = $"{(IsVideo ? "video · " : "")}{FormatSize(file.Length)} · {file.LastWriteTime:d MMM yyyy}";
+        Thumbnail = IsVideo ? VideoPlaceholder() : TryLoad(file.FullName);
     }
 
     public string Path { get; }
     public string Name { get; }
     public string Detail { get; }
+    public bool IsVideo { get; }
 
-    /// <summary>Null when WPF has no decoder for the format (HEIC); the card still lists it.</summary>
+    /// <summary>Null when WPF has no decoder for the format (HEIC, a broken file).</summary>
     public BitmapImage? Thumbnail { get; }
 
     private bool _selected;
@@ -58,6 +66,51 @@ public sealed class PhotoEntry : INotifyPropertyChanged
         {
             return null;
         }
+    }
+
+    /// <summary>A dark card with a play triangle: WPF cannot decode a video frame.</summary>
+    private static BitmapImage VideoPlaceholder()
+    {
+        const int width = 320;
+        const int height = 180;
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x24, 0x22, 0x1E));
+            background.Freeze();
+            dc.DrawRectangle(background, null, new Rect(0, 0, width, height));
+
+            var play = new StreamGeometry();
+            using (var ctx = play.Open())
+            {
+                ctx.BeginFigure(new System.Windows.Point(140, 60), isFilled: true, isClosed: true);
+                ctx.LineTo(new System.Windows.Point(200, 90), isStroked: false, isSmoothJoin: false);
+                ctx.LineTo(new System.Windows.Point(140, 120), isStroked: false, isSmoothJoin: false);
+            }
+            play.Freeze();
+
+            var accent = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xB8, 0x4C));
+            accent.Freeze();
+            dc.DrawGeometry(accent, null, play);
+        }
+
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        stream.Position = 0;
+
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.StreamSource = stream;
+        image.EndInit();
+        image.Freeze();
+        return image;
     }
 
     private static string FormatSize(long bytes) => bytes switch

@@ -63,8 +63,9 @@ for only when the pairing QR scanner is opened.
 
 ### Capture rules
 
-- Only images, never videos; the five mime types of §2 (DNG is not one of them in
-  v1 and is skipped with a reason).
+- Images and videos: the nine MIME types of §2 (DNG is not one of them and is
+  skipped with a reason). The Free plan's 50 MiB upload limit still applies, so
+  a long video is skipped as too large rather than failing the run.
 - `IS_PENDING` and `IS_TRASHED` are filtered in the query, so a half-written
   photo can never be hashed.
 - Folder policy: the camera roll always; Screenshots, WhatsApp and Downloads

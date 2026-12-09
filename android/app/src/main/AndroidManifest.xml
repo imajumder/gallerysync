@@ -8,8 +8,9 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <!-- Android 13+: the full photo library. -->
+    <!-- Android 13+: the full photo library and, for video sync, the video library. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <!-- Android 14+: the user may grant "Selected photos" instead. The app warns,
          then syncs exactly that selection rather than pretending it has more. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />

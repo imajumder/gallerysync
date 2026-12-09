@@ -28,7 +28,8 @@ These outrank any convenience. A change that breaks one is a bug, not a trade-of
 ```
 content_hash = sha256(bytes), lowercase hex, 64 chars
 mime_type    ∈ image/jpeg | image/png | image/webp | image/heic | image/heif
-ext          = jpg | png | webp | heic | heif        (from mime_type, always)
+             | video/mp4 | video/3gpp | video/webm | video/quicktime
+ext          = jpg | png | webp | heic | heif | mp4 | 3gp | webm | mov   (from mime_type, always)
 object_key   = "{owner_id}/{content_hash[0..1]}/{content_hash}.{ext}"
 ```
 
@@ -327,6 +328,8 @@ recovery mechanism.
 
 ## 10. Versioning
 
-`PROTOCOL_VERSION = 1` is stamped in `public.schema_version` and checked by both clients at start-up.
+`PROTOCOL_VERSION` is stamped in `public.schema_version` and checked by both clients at start-up.
+Version 2 adds the video MIME types (§2); version 1 projects run
+`supabase/migrations/0002_video_support.sql` first.
 A client that does not recognise the server's version stops with `E_SCHEMA` and names the required
 `setup.sql`, rather than guessing at a changed wire format.

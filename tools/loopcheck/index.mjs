@@ -46,6 +46,8 @@ const FIXTURES = [
   { originalFilename: '', mimeType: 'image/jpeg' },
   { originalFilename: '\u622a\u56fe 2026-12-04 10.15.00.png', mimeType: 'image/png' },
   { originalFilename: 'IMG_0007.HEIC', mimeType: 'image/heic' },
+  // Protocol v2: a video rides the same loop; the bytes are opaque to it.
+  { originalFilename: 'VID_20261204_101500.mp4', mimeType: 'video/mp4' },
 ];
 
 // ------------------------------------------------------------------ arguments

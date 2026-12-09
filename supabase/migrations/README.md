@@ -1,6 +1,8 @@
 # Migrations
 
-`../setup.sql` is the canonical, idempotent install script for **schema version 1**. A user sets the
+`../setup.sql` is the canonical, idempotent install script for the **current schema**
+(version 2: photos and videos). A project installed before version 2 runs
+`0002_video_support.sql` once. A user sets the
 project up by pasting it into the SQL editor once; running it again is a no-op.
 
 Changes after v1 land here as numbered, idempotent files:
