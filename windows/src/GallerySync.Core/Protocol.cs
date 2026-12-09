@@ -160,9 +160,17 @@ public static partial class Protocol
 
     // ------------------------------------------------------------------- folder
 
-    /// <summary>{root}\yyyy\MM from the photo's time, else the row's creation time (§6, §8).</summary>
-    public static string DestinationFolder(string root, DateTimeOffset whenUtc)
+    public const string LayoutYearMonth = "year-month";
+    public const string LayoutFlat = "flat";
+
+    /// <summary>
+    /// {root}\yyyy\MM from the photo's time (else the row's creation time), or
+    /// the root itself when the user chose a flat library (§6, §8).
+    /// </summary>
+    public static string DestinationFolder(string root, DateTimeOffset whenUtc, string? layout = null)
     {
+        if (layout == LayoutFlat) return root;
+
         var local = whenUtc.ToLocalTime();
         return Path.Combine(root, local.ToString("yyyy"), local.ToString("MM"));
     }

@@ -138,6 +138,9 @@
                                        Style="{StaticResource CaptionText}"
                                        Foreground="{StaticResource MutedBrush}" />
                         </Border>
+                        <Button x:Name="PauseButton" Content="Pause" Style="{StaticResource TextAction}"
+                                Margin="12,0,0,0" Click="PauseButton_Click"
+                                ToolTip="Stop automatic syncs (a manual Sync now still runs)" />
                     </StackPanel>
 
                     <!-- Only shown when GitHub has a newer release than this build. -->
@@ -236,8 +239,12 @@
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
                         </StackPanel>
                     </Border>
-                    <Button x:Name="ActivityToggle" Content="Show activity" Style="{StaticResource TextAction}"
-                            HorizontalAlignment="Left" Margin="0,8,0,0" Click="ActivityToggle_Click" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button x:Name="ActivityToggle" Content="Show activity" Style="{StaticResource TextAction}"
+                                Click="ActivityToggle_Click" />
+                        <Button Content="Open logs" Style="{StaticResource TextAction}" Margin="16,0,0,0"
+                                Click="OpenLogs_Click" ToolTip="The activity log, also kept on disk for two weeks" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- ============ sync ============ -->
@@ -266,7 +273,17 @@
                                 <RadioButton x:Name="Poll60" Content="1 hour" Tag="3600" GroupName="Poll" Style="{StaticResource PillItem}" />
                             </StackPanel>
 
+                            <TextBlock Text="Folder layout" Style="{StaticResource LabelText}" Margin="0,18,0,8" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="LayoutYearMonth" Content="Year / Month" GroupName="Layout"
+                                             Style="{StaticResource PillItem}" IsChecked="True" />
+                                <RadioButton x:Name="LayoutFlat" Content="Flat" GroupName="Layout"
+                                             Style="{StaticResource PillItem}" />
+                            </StackPanel>
+
                             <CheckBox x:Name="AutostartBox" Content="Start GallerySync when I sign in" Margin="0,18,0,0" />
+                            <CheckBox x:Name="PauseOnMeteredBox" Content="Pause automatic syncs on metered connections"
+                                      Margin="0,12,0,0" />
                             <Button Content="Save" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"
                                     Margin="0,18,0,0" Click="Save_Click" />
                         </StackPanel>
@@ -361,6 +378,8 @@
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                     <Button Content="Refresh" Style="{StaticResource TextAction}"
                                             Margin="0,0,16,0" Click="RefreshPhotos_Click" />
+                                    <Button Content="Find duplicates" Style="{StaticResource TextAction}"
+                                            Margin="0,0,16,0" Click="FindDuplicates_Click" />
                                     <Button Content="Delete selected" Click="DeleteSelected_Click"
                                             Background="{StaticResource DangerSurfaceBrush}"
                                             Foreground="{StaticResource DangerBrush}" />

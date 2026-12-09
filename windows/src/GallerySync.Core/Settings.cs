@@ -23,6 +23,15 @@ public sealed record AppSettings
     /// <summary>Per-user HKCU Run entry; the installer writes the same value.</summary>
     [JsonPropertyName("autostart")] public bool Autostart { get; init; } = true;
 
+    /// <summary>"year-month" (default) or "flat", the two layouts from the brief.</summary>
+    [JsonPropertyName("layout")] public string Layout { get; init; } = Protocol.LayoutYearMonth;
+
+    /// <summary>Automatic syncing paused; a manual "Sync now" still runs.</summary>
+    [JsonPropertyName("paused")] public bool Paused { get; init; }
+
+    /// <summary>Hold automatic syncs while Windows says the connection is metered.</summary>
+    [JsonPropertyName("pauseOnMetered")] public bool PauseOnMetered { get; init; } = true;
+
     public const int DefaultPollSeconds = 300;
     public const int MinPollSeconds = 60;
     public const int MaxPollSeconds = 3600;

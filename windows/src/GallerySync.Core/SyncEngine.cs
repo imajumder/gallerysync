@@ -20,7 +20,11 @@ public sealed class SyncReport
 /// download → hash → write → re-hash the file on disk → mark downloaded → delete the object → purge.
 /// There is no resume path: every step is idempotent and the rows describe what is left to do.
 /// </summary>
-public sealed class SyncEngine(ICloudStore store, string destinationRoot, Action<string> log)
+public sealed class SyncEngine(
+    ICloudStore store,
+    string destinationRoot,
+    Action<string> log,
+    string layout = Protocol.LayoutYearMonth)
 {
     private const int MaxPasses = 4;
     private const int PageSize = 20;
@@ -58,7 +62,7 @@ public sealed class SyncEngine(ICloudStore store, string destinationRoot, Action
 
     private async Task CompleteAsync(PhotoRow row, SyncReport report, CancellationToken cancellationToken)
     {
-        var folder = Protocol.DestinationFolder(destinationRoot, row.WhenUtc);
+        var folder = Protocol.DestinationFolder(destinationRoot, row.WhenUtc, layout);
         Directory.CreateDirectory(folder);
 
         var name = Protocol.SanitizeFilename(row.OriginalFilename, row.ContentHash, row.MimeType);

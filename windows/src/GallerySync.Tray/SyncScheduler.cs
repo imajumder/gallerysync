@@ -16,6 +16,7 @@ internal sealed class SyncScheduler : IDisposable
     private readonly Func<TimeSpan> _baseInterval;
     private readonly Action<SyncOutcome> _report;
     private readonly Action<string> _log;
+    private readonly Func<bool>? _shouldHold;
     private readonly DispatcherTimer _timer;
 
     private int _running;
@@ -27,12 +28,14 @@ internal sealed class SyncScheduler : IDisposable
         Func<TimeSpan> baseInterval,
         Action<SyncOutcome> report,
         Action<string> log,
-        Dispatcher dispatcher)
+        Dispatcher dispatcher,
+        Func<bool>? shouldHold = null)
     {
         _run = run;
         _baseInterval = baseInterval;
         _report = report;
         _log = log;
+        _shouldHold = shouldHold;
 
         _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = FirstRunDelay };
         _timer.Tick += OnTick;
@@ -52,6 +55,15 @@ internal sealed class SyncScheduler : IDisposable
     private async void OnTick(object? sender, EventArgs e)
     {
         _timer.Stop();
+
+        // Paused by the user, or on a metered link they asked to avoid. The UI
+        // already says so; rescheduling silently avoids a log line every tick.
+        if (_shouldHold?.Invoke() == true)
+        {
+            _timer.Interval = _baseInterval();
+            _timer.Start();
+            return;
+        }
 
         if (Interlocked.Exchange(ref _running, 1) == 1)
         {

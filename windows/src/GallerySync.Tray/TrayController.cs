@@ -8,12 +8,22 @@ internal sealed class TrayController : IDisposable
 {
     private readonly NotifyIcon _icon;
     private readonly Stream? _iconStream;
+    private readonly ToolStripMenuItem _pauseItem;
+    private bool _settingPause;
 
     public TrayController(App app)
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open GallerySync", null, (_, _) => app.ShowWindow());
         menu.Items.Add("Sync now", null, (_, _) => app.SyncNow());
+
+        _pauseItem = new ToolStripMenuItem("Pause syncing") { CheckOnClick = true };
+        _pauseItem.CheckedChanged += (_, _) =>
+        {
+            if (!_settingPause) app.SetPaused(_pauseItem.Checked);
+        };
+        menu.Items.Add(_pauseItem);
+
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => app.ExitApplication());
 
@@ -34,6 +44,18 @@ internal sealed class TrayController : IDisposable
 
     public void SetStatus(string text) =>
         _icon.Text = text.Length > 63 ? text[..63] : text;
+
+    /// <summary>Reflects the window's state without echoing the change back.</summary>
+    public void SetPaused(bool paused)
+    {
+        _settingPause = true;
+        _pauseItem.Checked = paused;
+        _settingPause = false;
+    }
+
+    /// <summary>A balloon, which Windows 10+ shows as a toast.</summary>
+    public void Notify(string title, string text) =>
+        _icon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info);
 
     /// <summary>A stream-based Icon has to outlive the icon, so the stream is kept as a field.</summary>
     private static (Icon Icon, Stream? Stream) LoadIcon()

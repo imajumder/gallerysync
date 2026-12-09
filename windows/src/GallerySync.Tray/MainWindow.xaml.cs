@@ -22,7 +22,9 @@ public partial class MainWindow : System.Windows.Window
 {
     private readonly SettingsStore _settingsStore = new();
     private readonly UsageStore _usageStore = new();
+    private readonly ActivityLog _activityLog = new();
     private readonly ObservableCollection<PhotoEntry> _photos = [];
+    private bool _paused;
     private ICollectionView? _photoView;
     private string _search = "";
     private string _filter = "all";
@@ -72,9 +74,50 @@ public partial class MainWindow : System.Windows.Window
         Log("Checking for photos on a timer; the tray menu can start one at any time.");
         Log($"Autostart: {(Autostart.IsEnabled() ? "on" : "off")} - {Autostart.ExecutablePath}");
 
+        _paused = _settings?.Paused ?? false;
+        UpdatePauseButton();
         UpdateHeader();
         UpdateEgress(_usageStore.Snapshot());
         _ = CheckForUpdatesAsync();
+    }
+
+    public bool Paused => _paused;
+
+    public event Action<bool>? PauseChanged;
+
+    /// <summary>Set by the app to raise a tray balloon.</summary>
+    public Action<string>? Notify;
+
+    /// <summary>True while automatic syncs must not run: paused, or metered and asked to avoid.</summary>
+    public bool IsHeld => _paused || (PauseOnMeteredBox.IsChecked == true && NetworkCost.IsMetered());
+
+    public void SetPaused(bool paused)
+    {
+        if (_paused == paused) return;
+
+        _paused = paused;
+        UpdatePauseButton();
+
+        if (_settings is not null)
+        {
+            _settings = _settings with { Paused = paused };
+            _settingsStore.Save(_settings);
+        }
+
+        PauseChanged?.Invoke(paused);
+    }
+
+    private void PauseButton_Click(object sender, RoutedEventArgs e) => SetPaused(!_paused);
+
+    private void UpdatePauseButton()
+    {
+        PauseButton.Content = _paused ? "Resume sync" : "Pause";
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _activityLog.Dispose();
+        base.OnClosed(e);
     }
 
     /// <summary>Current interval for the scheduler: whatever the pills show, saved or not.</summary>
@@ -205,6 +248,9 @@ public partial class MainWindow : System.Windows.Window
         }
 
         AutostartBox.IsChecked = settings.Autostart;
+        LayoutYearMonth.IsChecked = settings.Layout != Protocol.LayoutFlat;
+        LayoutFlat.IsChecked = settings.Layout == Protocol.LayoutFlat;
+        PauseOnMeteredBox.IsChecked = settings.PauseOnMetered;
 
         try
         {
@@ -231,6 +277,9 @@ public partial class MainWindow : System.Windows.Window
             ProtectedPassword = password.Length > 0 ? SettingsStore.ProtectPassword(password) : string.Empty,
             PollIntervalSeconds = SelectedIntervalSeconds(),
             Autostart = AutostartBox.IsChecked == true,
+            Layout = LayoutFlat.IsChecked == true ? Protocol.LayoutFlat : Protocol.LayoutYearMonth,
+            PauseOnMetered = PauseOnMeteredBox.IsChecked == true,
+            Paused = _paused,
         };
 
         if (string.IsNullOrWhiteSpace(settings.ProjectUrl)
@@ -309,7 +358,7 @@ public partial class MainWindow : System.Windows.Window
             using var client = new SupabaseClient(candidate.ProjectUrl, candidate.PublishableKey);
             await client.SignInAsync(candidate.Email, PasswordBox.Password, _running.Token);
 
-            var engine = new SyncEngine(client, candidate.DestinationRoot, Log);
+            var engine = new SyncEngine(client, candidate.DestinationRoot, Log, candidate.Layout);
             var report = await engine.RunOnceAsync(_running.Token);
 
             Log($"Finished - {report.Summary}");
@@ -336,6 +385,12 @@ public partial class MainWindow : System.Windows.Window
             // App-side egress accounting: the true org figure needs a Management
             // API token, which a client must never hold (docs/PROVIDER_DECISION.md).
             UpdateEgress(_usageStore.Add(report.BytesDownloaded));
+
+            // One balloon per run that actually moved something - not per poll.
+            if (report.Downloaded + report.Purged > 0)
+            {
+                Notify?.Invoke($"{report.Downloaded} file(s) synced - {report.Summary}");
+            }
 
             if (PhotosPage.Visibility == Visibility.Visible) RefreshPhotos();
 
@@ -786,6 +841,81 @@ public partial class MainWindow : System.Windows.Window
     private void UpdateButton_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo(UpdateChecker.ReleasesPage) { UseShellExecute = true });
 
+    private void OpenLogs_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_activityLog.DirectoryPath}\"") { UseShellExecute = true });
+
+    /// <summary>
+    /// Same bytes under two names is the one duplicate worth deleting: group by
+    /// SHA-256, keep one, offer the rest. Runs off the UI thread; the collection
+    /// is snapshotted first because it belongs to the UI thread.
+    /// </summary>
+    private async void FindDuplicates_Click(object sender, RoutedEventArgs e)
+    {
+        if (_photos.Count == 0) return;
+
+        var snapshot = _photos.ToList();
+        PhotoCountText.Text = "Hashing files…";
+        try
+        {
+            var hashed = await Task.Run(() =>
+                snapshot.Select(photo => (photo, hash: SafeHash(photo.Path))).ToList());
+
+            var extras = hashed
+                .Where(pair => pair.hash is not null)
+                .GroupBy(pair => pair.hash!)
+                .Where(group => group.Count() > 1)
+                .SelectMany(group => group.OrderBy(pair => pair.photo.Path).Skip(1).Select(pair => pair.photo))
+                .ToList();
+
+            if (extras.Count == 0)
+            {
+                Log("No duplicate files.");
+                return;
+            }
+
+            var bytes = extras.Sum(photo => new FileInfo(photo.Path).Length);
+            var answer = System.Windows.MessageBox.Show(
+                this,
+                $"Delete {extras.Count} duplicate file(s) ({FormatBytes(bytes)})?\n\nOne copy of each is kept.",
+                "Find duplicates",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+
+            var deleted = 0;
+            foreach (var photo in extras)
+            {
+                try
+                {
+                    File.Delete(photo.Path);
+                    deleted++;
+                }
+                catch (Exception exception)
+                {
+                    Log($"Could not delete {photo.Name}: {exception.Message}");
+                }
+            }
+
+            Log($"Deleted {deleted} duplicate file(s), {FormatBytes(bytes)} freed.");
+        }
+        finally
+        {
+            RefreshPhotos();
+        }
+    }
+
+    private static string? SafeHash(string path)
+    {
+        try
+        {
+            return Protocol.Sha256HexOfFile(path);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private void OpenPhotosFolder_Click(object sender, RoutedEventArgs e)
     {
         var root = DestinationBox.Text.Trim();
@@ -893,6 +1023,7 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        _activityLog.Write(message);
         LogBox.AppendText($"{DateTime.Now:HH:mm:ss}  {message}{Environment.NewLine}");
         LogBox.ScrollToEnd();
     }

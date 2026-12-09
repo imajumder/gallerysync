@@ -42,6 +42,13 @@ public partial class App : System.Windows.Application
         _tray = new TrayController(this);
         _window = new MainWindow();
         _window.Closing += OnWindowClosing;
+
+        // Pause lives in the window (it owns the setting) and is mirrored in the
+        // tray menu; the scheduler asks the window whether it may run.
+        _window.PauseChanged += paused => _tray?.SetPaused(paused);
+        _window.Notify = text => _tray?.Notify("GallerySync", text);
+        _tray.SetPaused(_window.Paused);
+
         _window.Show();
 
         _scheduler = new SyncScheduler(
@@ -49,7 +56,8 @@ public partial class App : System.Windows.Application
             baseInterval: () => _window.PollInterval,
             report: OnSyncOutcome,
             log: _window.LogLine,
-            dispatcher: Dispatcher);
+            dispatcher: Dispatcher,
+            shouldHold: () => _window.IsHeld);
         _scheduler.Start();
 
         _powerHandler = (_, args) =>
@@ -140,6 +148,9 @@ public partial class App : System.Windows.Application
         if (_window is null) return;
         _ = RunSyncAsync();
     }
+
+    /// <summary>From the tray menu; the window is the source of truth.</summary>
+    public void SetPaused(bool paused) => _window?.SetPaused(paused);
 
     private async Task RunSyncAsync()
     {
