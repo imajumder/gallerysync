@@ -220,6 +220,29 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
 
         // A cancelled transcode or a pruned row can leave a compressed copy behind.
         compressor.prune()
+        pruneSharedCopies()
+
+        // A shared photo or video: explicit intent, so neither the folder policy
+        // nor the watermark applies - the user pointed at this exact item.
+        inputData.getString(SyncScheduling.KEY_SHARED_PATH)?.let { path ->
+            val file = File(android.net.Uri.parse(path).path!!)
+            if (file.exists()) {
+                capture(
+                    api, session, app, settings,
+                    MediaItem(
+                        id = 0,
+                        uri = path,
+                        dateAddedSeconds = inputData.getLong(
+                            SyncScheduling.KEY_SHARED_CAPTURED,
+                            System.currentTimeMillis(),
+                        ) / 1000,
+                        displayName = inputData.getString(SyncScheduling.KEY_SHARED_NAME) ?: file.name,
+                        mimeType = inputData.getString(SyncScheduling.KEY_SHARED_MIME) ?: "image/jpeg",
+                        sizeBytes = file.length(),
+                    ),
+                )
+            }
+        }
 
         val preferences = app.settings.load()
         var skipped = 0
@@ -439,6 +462,14 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
     private fun deleteTemporaryCopy(photo: QueuedPhoto) {
         if (!photo.uri.startsWith("file:")) return
         runCatching { File(android.net.Uri.parse(photo.uri).path!!).delete() }
+    }
+
+    /** Shared copies are cache too: anything unclaimed after a day is dropped. */
+    private fun pruneSharedCopies() {
+        val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        File(applicationContext.cacheDir, "shared").listFiles()
+            ?.filter { it.lastModified() < cutoff }
+            ?.forEach { it.delete() }
     }
 
     /** Streams the media once: the hash is the identity, so it must be of the exact bytes. */

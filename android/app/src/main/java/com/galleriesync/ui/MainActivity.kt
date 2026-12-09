@@ -1,6 +1,10 @@
 package com.galleriesync.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -32,6 +36,12 @@ import com.galleriesync.media.MediaStoreSource
 import com.galleriesync.pairing.PairingPayload
 import com.galleriesync.ui.theme.GallerySyncTheme
 import com.galleriesync.ui.theme.Motion
+import com.galleriesync.work.SyncScheduling
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * One activity, a handful of screens, and no navigation library: setup is a
@@ -60,15 +70,68 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
     }
 
     override fun onResume() {
         super.onResume()
         resumeCount.intValue++
     }
+
+    /**
+     * A photo or video shared into the app is copied to the cache first: the
+     * URI grant belongs to this intent, not to a worker that may run after the
+     * activity is gone. The worker then treats it like any other item.
+     */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val mimeType = intent.type ?: return
+        if (!mimeType.startsWith("image/") && !mimeType.startsWith("video/")) return
+
+        @Suppress("DEPRECATION")
+        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
+
+        val app = application as GallerySyncApp
+        lifecycleScope.launch {
+            val copied = withContext(Dispatchers.IO) { copyToCache(uri, mimeType) } ?: return@launch
+
+            SyncScheduling.runShared(
+                this@MainActivity,
+                app.settings.load(),
+                copied.uri,
+                mimeType,
+                copied.name,
+                copied.capturedAtMs,
+            )
+            Toast.makeText(this@MainActivity, "Queued - syncing in the background", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private data class SharedFile(val uri: String, val name: String, val capturedAtMs: Long)
+
+    private fun copyToCache(uri: Uri, mimeType: String): SharedFile? = runCatching {
+        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?: "shared-${System.currentTimeMillis()}.${if (mimeType.startsWith("video/")) "mp4" else "jpg"}"
+
+        val directory = File(cacheDir, "shared").apply { mkdirs() }
+        val target = File(directory, "${System.currentTimeMillis()}-$name")
+        contentResolver.openInputStream(uri)!!.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+
+        SharedFile(Uri.fromFile(target).toString(), name, System.currentTimeMillis())
+    }.getOrNull()
 }
 
-enum class Step { ONBOARDING, PERMISSIONS, BATTERY, SETTINGS, STATUS }
+enum class Step { ONBOARDING, PERMISSIONS, BATTERY, SETTINGS, QUEUE, STATUS }
 
 @Composable
 fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
@@ -186,6 +249,8 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
                 onCancel = { step = Step.STATUS },
             )
 
+            Step.QUEUE -> QueueScreen(app = app, onBack = { step = Step.STATUS })
+
             Step.STATUS -> StatusScreen(
                 app = app,
                 access = access,
@@ -193,6 +258,7 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
                 onEditProject = { step = Step.ONBOARDING },
                 onOpenPermissions = { step = Step.PERMISSIONS },
                 onOpenSettings = { step = Step.SETTINGS },
+                onOpenQueue = { step = Step.QUEUE },
             )
         }
     }

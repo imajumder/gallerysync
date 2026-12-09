@@ -16,11 +16,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.galleriesync.BuildConfig
 import com.galleriesync.GallerySyncApp
 import com.galleriesync.core.AuthSession
 import com.galleriesync.core.ErrorCodes
@@ -46,9 +53,13 @@ import com.galleriesync.media.AccessLevel
 import com.galleriesync.media.MediaStoreSource
 import com.galleriesync.pairing.PairingPayload
 import com.galleriesync.queue.QueueStage
+import com.galleriesync.queue.QueuedPhoto
+import com.galleriesync.update.UpdateCheck
 import com.galleriesync.sync.ConnectionProbe
 import com.galleriesync.sync.SessionProvider
 import com.galleriesync.sync.SupabaseApi
+import com.galleriesync.ui.components.AppHeader
+import com.galleriesync.ui.components.EmptyState
 import com.galleriesync.ui.components.Field
 import com.galleriesync.ui.components.InfoCard
 import com.galleriesync.ui.components.ListRow
@@ -349,6 +360,101 @@ fun SettingsScreen(initial: SyncPreferences, onSaved: (SyncPreferences) -> Unit,
     }
 }
 
+// --- queue manager ------------------------------------------------------------------------------
+
+/**
+ * What the counts on the status screen are made of, with the two actions that
+ * matter: retry a row now, or drop it. The gallery originals are never touched.
+ */
+@Composable
+fun QueueScreen(app: GallerySyncApp, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rows by remember { mutableStateOf<List<QueuedPhoto>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            rows = app.queue.all()
+            delay(2_000)
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+    ) {
+        AppHeader(
+            title = "Queue",
+            subtitle = "Everything this phone still owes the cloud.",
+            onBack = onBack,
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TextAction("Sync now", onClick = {
+                SyncScheduling.runNow(context, app.settings.load())
+            })
+            TextAction("Clear finished", onClick = {
+                scope.launch { app.queue.clearTerminal() }
+            })
+        }
+        Spacer(Modifier.height(12.dp))
+
+        if (rows.isEmpty()) {
+            EmptyState("Nothing queued", "Photos and videos appear here as they are picked up.")
+            return@Column
+        }
+
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(rows, key = { it.contentHash }) { row ->
+                InfoCard {
+                    Text(
+                        row.displayName.ifBlank { row.contentHash.take(12) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        buildString {
+                            append(stageLabel(row.state))
+                            append(" · ").append(formatBytes(row.byteSize))
+                            row.lastError?.let { append(" · ").append(it) }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (row.lastError != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextAction("Retry now", onClick = {
+                            scope.launch {
+                                app.queue.clearError(row.contentHash)
+                                SyncScheduling.runNow(context, app.settings.load())
+                            }
+                        })
+                        TextAction("Remove", tone = Tone.DANGER, onClick = {
+                            scope.launch { app.queue.remove(row.contentHash) }
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun stageLabel(state: String): String = when (state) {
+    QueueStage.LOCAL -> "On the phone"
+    QueueStage.PENDING -> "Ready to upload"
+    QueueStage.UPLOADED -> "Uploaded"
+    QueueStage.SYNCED -> "Synced"
+    QueueStage.SKIPPED -> "Skipped"
+    else -> state
+}
+
 // --- status -------------------------------------------------------------------------------------
 
 @Composable
@@ -359,6 +465,7 @@ fun StatusScreen(
     onEditProject: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenQueue: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -370,6 +477,12 @@ fun StatusScreen(
     var requestedAt by remember { mutableStateOf(0L) }
     var probe by remember { mutableStateOf<String?>(null) }
     var showQueue by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf<String?>(null) }
+
+    // At most one GitHub API call a day; the answer is cached in SetupStore.
+    LaunchedEffect(Unit) {
+        update = UpdateCheck.latest(app.setup, BuildConfig.VERSION_NAME)
+    }
 
     // Read once, not in the composition body: sealed preferences open through
     // the Keystore, and this screen recomposes every two seconds.
@@ -515,7 +628,18 @@ fun StatusScreen(
                 ListRow("Synced", count(QueueStage.SYNCED).toString())
                 ListRow("Skipped", count(QueueStage.SKIPPED).toString())
                 ListRow("Failed (will retry)", failedRows.toString())
+                TextAction("Manage queue", onClick = onOpenQueue)
             }
+        }
+
+        update?.let { version ->
+            Spacer(Modifier.height(4.dp))
+            TextAction(
+                "$version is available - open the release",
+                onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.RELEASES_PAGE)))
+                },
+            )
         }
 
         Spacer(Modifier.height(12.dp))

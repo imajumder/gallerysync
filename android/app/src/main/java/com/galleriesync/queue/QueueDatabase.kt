@@ -112,8 +112,12 @@ interface QueueDao {
     )
     suspend fun markSkipped(contentHash: String, reason: String)
 
-    @Query("UPDATE queue_photos SET state = 'synced' WHERE content_hash = :contentHash")
+    // The error belonged to an earlier attempt; a synced row must not keep showing it.
+    @Query("UPDATE queue_photos SET state = 'synced', last_error = NULL WHERE content_hash = :contentHash")
     suspend fun markSynced(contentHash: String)
+
+    @Query("DELETE FROM queue_photos WHERE content_hash = :contentHash")
+    suspend fun remove(contentHash: String)
 
     @Query("DELETE FROM queue_photos WHERE state IN ('synced', 'skipped') AND created_at_ms < :cutoffMs")
     suspend fun pruneTerminalBefore(cutoffMs: Long): Int
@@ -124,6 +128,15 @@ interface QueueDao {
     /** Rows that were attempted and refused, so the status screen can say how many are stuck. */
     @Query("SELECT COUNT(*) FROM queue_photos WHERE last_error IS NOT NULL AND state = 'pending'")
     suspend fun failedCount(): Int
+
+    @Query("SELECT * FROM queue_photos ORDER BY created_at_ms DESC LIMIT :limit")
+    suspend fun all(limit: Int): List<QueueEntity>
+
+    @Query("UPDATE queue_photos SET last_error = NULL WHERE content_hash = :contentHash")
+    suspend fun clearError(contentHash: String)
+
+    @Query("DELETE FROM queue_photos WHERE state IN ('synced', 'skipped')")
+    suspend fun clearTerminal(): Int
 }
 
 @Database(entities = [QueueEntity::class], version = 1, exportSchema = false)
@@ -188,6 +201,8 @@ class RoomQueueStore(private val dao: QueueDao) : QueueStore {
 
     override suspend fun markSynced(contentHash: String) = dao.markSynced(contentHash)
 
+    override suspend fun remove(contentHash: String) = dao.remove(contentHash)
+
     override suspend fun pruneTerminalBefore(cutoffMs: Long) {
         dao.pruneTerminalBefore(cutoffMs)
     }
@@ -195,4 +210,12 @@ class RoomQueueStore(private val dao: QueueDao) : QueueStore {
     override suspend fun counts(): Map<String, Int> = dao.counts().associate { it.state to it.total }
 
     override suspend fun failedCount(): Int = dao.failedCount()
+
+    override suspend fun all(limit: Int) = dao.all(limit).map(QueueEntity::toDomain)
+
+    override suspend fun clearError(contentHash: String) = dao.clearError(contentHash)
+
+    override suspend fun clearTerminal() {
+        dao.clearTerminal()
+    }
 }

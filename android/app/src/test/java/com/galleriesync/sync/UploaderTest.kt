@@ -299,6 +299,10 @@ class UploaderTest {
             rows[contentHash]?.let { rows[contentHash] = it.copy(state = QueueStage.SYNCED) }
         }
 
+        override suspend fun remove(contentHash: String) {
+            rows.remove(contentHash)
+        }
+
         override suspend fun pruneTerminalBefore(cutoffMs: Long) {
             rows.values.removeAll { it.isTerminal && it.createdAtMs < cutoffMs }
         }
@@ -307,6 +311,16 @@ class UploaderTest {
 
         override suspend fun failedCount(): Int =
             rows.values.count { it.lastError != null && it.state == QueueStage.PENDING }
+
+        override suspend fun all(limit: Int) = rows.values.sortedByDescending { it.createdAtMs }.take(limit)
+
+        override suspend fun clearError(contentHash: String) {
+            rows[contentHash]?.let { rows[contentHash] = it.copy(lastError = null) }
+        }
+
+        override suspend fun clearTerminal() {
+            rows.values.removeAll { it.isTerminal }
+        }
     }
 
     private class ScriptedTransport : PhotoTransport {

@@ -29,6 +29,16 @@ class SetupStore(context: Context) {
         get() = prefs.getLong(KEY_USAGE_AT, 0)
         set(value) = prefs.edit().putLong(KEY_USAGE_AT, value).apply()
 
+    /** When the GitHub release feed was last asked; 0 means never. */
+    var lastUpdateCheckMs: Long
+        get() = prefs.getLong(KEY_UPDATE_AT, 0)
+        set(value) = prefs.edit().putLong(KEY_UPDATE_AT, value).apply()
+
+    /** The newer tag found by the last check, or "" when the app was current. */
+    var latestVersion: String
+        get() = prefs.getString(KEY_LATEST, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_LATEST, value).apply()
+
     fun reset() {
         prefs.edit().remove(KEY_BATTERY).apply()
     }
@@ -38,5 +48,7 @@ class SetupStore(context: Context) {
         const val KEY_KEEP_ALIVE = "setup.last_keep_alive"
         const val KEY_USAGE = "setup.last_usage_bytes"
         const val KEY_USAGE_AT = "setup.last_usage_at"
+        const val KEY_UPDATE_AT = "setup.last_update_check"
+        const val KEY_LATEST = "setup.latest_version"
     }
 }

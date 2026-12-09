@@ -92,6 +92,9 @@ interface QueueStore {
 
     suspend fun markSynced(contentHash: String)
 
+    /** Forgets one row; the gallery original is untouched and the watermark stays past it. */
+    suspend fun remove(contentHash: String)
+
     /** Drops terminal rows older than the cutoff. */
     suspend fun pruneTerminalBefore(cutoffMs: Long)
 
@@ -99,4 +102,13 @@ interface QueueStore {
 
     /** Rows that were attempted and refused; they stay pending so a later run can retry. */
     suspend fun failedCount(): Int
+
+    /** Everything in the queue, newest first, for the queue manager. */
+    suspend fun all(limit: Int = 200): List<QueuedPhoto>
+
+    /** Clears a row's error so the next run tries it again from a clean state. */
+    suspend fun clearError(contentHash: String)
+
+    /** Drops finished rows (synced or skipped); the originals stay in the gallery. */
+    suspend fun clearTerminal()
 }

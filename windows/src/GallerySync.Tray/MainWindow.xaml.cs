@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -7,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -19,7 +21,13 @@ namespace GallerySync.Tray;
 public partial class MainWindow : System.Windows.Window
 {
     private readonly SettingsStore _settingsStore = new();
+    private readonly UsageStore _usageStore = new();
     private readonly ObservableCollection<PhotoEntry> _photos = [];
+    private ICollectionView? _photoView;
+    private string _search = "";
+    private string _filter = "all";
+    private List<PhotoEntry> _overlayList = [];
+    private int _overlayIndex = -1;
     private AppSettings? _settings;
     private CancellationTokenSource? _running;
     private bool _syncingSelectAll;
@@ -34,7 +42,9 @@ public partial class MainWindow : System.Windows.Window
     {
         InitializeComponent();
 
-        PhotoList.ItemsSource = _photos;
+        _photoView = CollectionViewSource.GetDefaultView(_photos);
+        _photoView.Filter = FilterPhoto;
+        PhotoList.ItemsSource = _photoView;
 
         _settings = _settingsStore.Load();
         if (_settings is not null)
@@ -63,6 +73,8 @@ public partial class MainWindow : System.Windows.Window
         Log($"Autostart: {(Autostart.IsEnabled() ? "on" : "off")} - {Autostart.ExecutablePath}");
 
         UpdateHeader();
+        UpdateEgress(_usageStore.Snapshot());
+        _ = CheckForUpdatesAsync();
     }
 
     /// <summary>Current interval for the scheduler: whatever the pills show, saved or not.</summary>
@@ -321,6 +333,10 @@ public partial class MainWindow : System.Windows.Window
                 Log("Could not read the queue counts: " + ErrorClassifier.Describe(exception));
             }
 
+            // App-side egress accounting: the true org figure needs a Management
+            // API token, which a client must never hold (docs/PROVIDER_DECISION.md).
+            UpdateEgress(_usageStore.Add(report.BytesDownloaded));
+
             if (PhotosPage.Visibility == Visibility.Visible) RefreshPhotos();
 
             // The password was proven to work, so remember it for the tray and the next start.
@@ -474,8 +490,29 @@ public partial class MainWindow : System.Windows.Window
     /// </summary>
     private void ShowPhoto(PhotoEntry photo)
     {
+        // The visible library, so the viewer can walk it with the arrow keys.
+        _overlayList = _photoView?.Cast<PhotoEntry>()
+            .Where(entry => !entry.IsVideo && entry.Thumbnail is not null)
+            .ToList() ?? [];
+        _overlayIndex = _overlayList.FindIndex(entry => entry.Path == photo.Path);
+        if (_overlayIndex < 0)
+        {
+            _overlayList = [photo];
+            _overlayIndex = 0;
+        }
+
+        ShowOverlayAt(_overlayIndex);
+    }
+
+    private void ShowOverlayAt(int index)
+    {
+        if (index < 0 || index >= _overlayList.Count) return;
+        _overlayIndex = index;
+
+        var photo = _overlayList[index];
         _overlayPath = photo.Path;
         OverlayName.Text = photo.Name;
+        OverlayPosition.Text = $"{index + 1} of {_overlayList.Count}";
 
         var image = new BitmapImage();
         image.BeginInit();
@@ -486,8 +523,10 @@ public partial class MainWindow : System.Windows.Window
         OverlayImage.Source = image;
 
         // Fit before showing, so the huge 1:1 image is never painted even for
-        // one frame.
+        // one frame; moving to another photo starts fitted again.
         FitToWindow();
+
+        if (PhotoOverlay.Visibility == Visibility.Visible) return;
 
         PhotoOverlay.BeginAnimation(OpacityProperty, null);
         PhotoOverlay.Opacity = 0;
@@ -552,6 +591,8 @@ public partial class MainWindow : System.Windows.Window
         // Drop the full-resolution bitmap; the card thumbnail stays.
         OverlayImage.Source = null;
         _overlayPath = null;
+        _overlayList = [];
+        _overlayIndex = -1;
     }
 
     private void ResetZoom()
@@ -568,19 +609,43 @@ public partial class MainWindow : System.Windows.Window
 
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && PhotoOverlay.Visibility == Visibility.Visible)
+        if (PhotoOverlay.Visibility != Visibility.Visible) return;
+
+        switch (e.Key)
         {
-            CloseOverlay();
-            e.Handled = true;
+            case Key.Escape:
+                CloseOverlay();
+                break;
+            case Key.Left:
+                ShowOverlayAt(_overlayIndex - 1);
+                break;
+            case Key.Right:
+                ShowOverlayAt(_overlayIndex + 1);
+                break;
+            case Key.OemPlus or Key.Add:
+                Zoom(1.15);
+                break;
+            case Key.OemMinus or Key.Subtract:
+                Zoom(1 / 1.15);
+                break;
+            default:
+                return;
         }
+
+        e.Handled = true;
     }
 
     private void Overlay_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        // Relative to the fitted view: 25 % to 800 % of it, in both directions.
-        _zoom = Math.Clamp(_zoom * (e.Delta > 0 ? 1.15 : 1 / 1.15), 0.25, 8);
-        ApplyZoom(animate: true);
+        Zoom(e.Delta > 0 ? 1.15 : 1 / 1.15);
         e.Handled = true;
+    }
+
+    /// <summary>Relative to the fitted view, in both directions, 25 % to 800 % of it.</summary>
+    private void Zoom(double factor)
+    {
+        _zoom = Math.Clamp(_zoom * factor, 0.25, 8);
+        ApplyZoom(animate: true);
     }
 
     // ---------------------------------------------------------- file explorer
@@ -666,6 +731,61 @@ public partial class MainWindow : System.Windows.Window
         RefreshPhotos();
     }
 
+    private bool FilterPhoto(object item)
+    {
+        if (item is not PhotoEntry photo) return false;
+        if (_filter == "photos" && photo.IsVideo) return false;
+        if (_filter == "videos" && !photo.IsVideo) return false;
+        return _search.Length == 0 || photo.Name.Contains(_search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _search = SearchBox.Text.Trim();
+        _photoView?.Refresh();
+    }
+
+    private void Filter_Changed(object sender, RoutedEventArgs e)
+    {
+        // Fires during InitializeComponent, before the view exists.
+        if (_photoView is null) return;
+
+        _filter = FilterVideos.IsChecked == true ? "videos"
+            : FilterPhotos.IsChecked == true ? "photos"
+            : "all";
+        _photoView.Refresh();
+    }
+
+    // ------------------------------------------------------------- egress meter
+
+    /// <summary>Downloads this month against the free plan's 5 GB, warned at 80 %.</summary>
+    private void UpdateEgress(UsageStore.Usage usage)
+    {
+        const long limit = 5L * 1024 * 1024 * 1024;
+
+        EgressTile.Text = $"{FormatBytes(usage.Bytes)} / 5 GB";
+        EgressTile.Foreground = usage.Bytes >= limit * 80 / 100
+            ? (System.Windows.Media.Brush)FindResource("WarningBrush")
+            : (System.Windows.Media.Brush)FindResource("InkBrush");
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    /// <summary>Asked once at start; silent when offline or already current.</summary>
+    private async Task CheckForUpdatesAsync()
+    {
+        var current = System.Reflection.Assembly.GetExecutingAssembly()
+            .GetName().Version?.ToString(3) ?? "0.1.5";
+        var latest = await new UpdateChecker().LatestVersionAsync(current);
+        if (latest is null) return;
+
+        UpdateLine.Text = $"GallerySync {latest} is available.";
+        UpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateButton_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(UpdateChecker.ReleasesPage) { UseShellExecute = true });
+
     private void OpenPhotosFolder_Click(object sender, RoutedEventArgs e)
     {
         var root = DestinationBox.Text.Trim();
@@ -691,9 +811,9 @@ public partial class MainWindow : System.Windows.Window
         PendingTile.Text = snapshot.Pending.ToString();
         WaitingTile.Text = snapshot.Waiting.ToString();
         SyncedTile.Text = snapshot.Purged.ToString();
-        BufferTile.Text = $"{snapshot.BufferFraction * 100:F0}%";
 
-        BufferCaption.Text = $"{FormatBytes(snapshot.BufferBytes)} of 1 GB";
+        BufferCaption.Text =
+            $"{snapshot.BufferFraction * 100:F0}% · {FormatBytes(snapshot.BufferBytes)} of 1 GB";
         BufferFillColumn.Width = new GridLength(snapshot.BufferFraction, GridUnitType.Star);
         BufferRestColumn.Width = new GridLength(1 - snapshot.BufferFraction, GridUnitType.Star);
 

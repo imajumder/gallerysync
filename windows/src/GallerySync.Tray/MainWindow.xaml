@@ -140,6 +140,15 @@
                         </Border>
                     </StackPanel>
 
+                    <!-- Only shown when GitHub has a newer release than this build. -->
+                    <StackPanel x:Name="UpdateBanner" Orientation="Horizontal" Margin="0,10,0,0"
+                                Visibility="Collapsed">
+                        <TextBlock x:Name="UpdateLine" Style="{StaticResource CaptionText}"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="UpdateButton" Content="Download" Style="{StaticResource TextAction}"
+                                Margin="8,0,0,0" Click="UpdateButton_Click" />
+                    </StackPanel>
+
                     <!-- The four numbers that answer "is anything happening?" -->
                     <Grid Margin="0,20,0,0">
                         <Grid.ColumnDefinitions>
@@ -174,8 +183,8 @@
 
                         <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Card}" Margin="8,8,0,0" MinHeight="88">
                             <StackPanel>
-                                <TextBlock Text="CLOUD BUFFER" Style="{StaticResource CaptionText}" FontWeight="SemiBold" />
-                                <TextBlock x:Name="BufferTile" Text="–" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                <TextBlock Text="THIS MONTH" Style="{StaticResource CaptionText}" FontWeight="SemiBold" />
+                                <TextBlock x:Name="EgressTile" Text="–" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -325,22 +334,39 @@
                     </Grid>
 
                     <Border Style="{StaticResource Card}" Margin="0,18,0,0">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox x:Name="SelectAllBox" Grid.Column="0" Content="Select all"
-                                      VerticalAlignment="Center" Checked="SelectAll_Changed"
-                                      Unchecked="SelectAll_Changed" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button Content="Refresh" Style="{StaticResource TextAction}"
-                                        Margin="0,0,16,0" Click="RefreshPhotos_Click" />
-                                <Button Content="Delete selected" Click="DeleteSelected_Click"
-                                        Background="{StaticResource DangerSurfaceBrush}"
-                                        Foreground="{StaticResource DangerBrush}" />
+                        <StackPanel>
+                            <TextBox x:Name="SearchBox" ToolTip="Search by file name"
+                                     TextChanged="SearchBox_TextChanged" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <RadioButton x:Name="FilterAll" Content="All" Tag="all" GroupName="PhotoFilter"
+                                             Style="{StaticResource PillItem}" IsChecked="True"
+                                             Checked="Filter_Changed" />
+                                <RadioButton x:Name="FilterPhotos" Content="Photos" Tag="photos"
+                                             GroupName="PhotoFilter" Style="{StaticResource PillItem}"
+                                             Checked="Filter_Changed" />
+                                <RadioButton x:Name="FilterVideos" Content="Videos" Tag="videos"
+                                             GroupName="PhotoFilter" Style="{StaticResource PillItem}"
+                                             Checked="Filter_Changed" />
                             </StackPanel>
-                        </Grid>
+
+                            <Grid Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="SelectAllBox" Grid.Column="0" Content="Select all"
+                                          VerticalAlignment="Center" Checked="SelectAll_Changed"
+                                          Unchecked="SelectAll_Changed" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button Content="Refresh" Style="{StaticResource TextAction}"
+                                            Margin="0,0,16,0" Click="RefreshPhotos_Click" />
+                                    <Button Content="Delete selected" Click="DeleteSelected_Click"
+                                            Background="{StaticResource DangerSurfaceBrush}"
+                                            Foreground="{StaticResource DangerBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
                     </Border>
 
                     <ItemsControl x:Name="PhotoList" Margin="0,16,0,0">
@@ -405,6 +431,8 @@
                                    Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                        <TextBlock x:Name="OverlayPosition" Style="{StaticResource CaptionText}"
+                                   VerticalAlignment="Center" Margin="0,0,16,0" />
                         <TextBlock x:Name="ZoomText" Text="100%" Style="{StaticResource CaptionText}"
                                    VerticalAlignment="Center" Margin="0,0,16,0" />
                         <Button Content="Reset zoom" Style="{StaticResource TextAction}"

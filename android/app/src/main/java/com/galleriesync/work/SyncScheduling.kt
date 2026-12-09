@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.galleriesync.data.SyncPreferences
 import java.util.concurrent.TimeUnit
 
@@ -16,6 +17,12 @@ object SyncScheduling {
 
     private const val UNIQUE_PERIODIC = "gallery-sync-periodic"
     private const val UNIQUE_NOW = "gallery-sync-now"
+    private const val UNIQUE_SHARED = "gallery-sync-shared"
+
+    const val KEY_SHARED_PATH = "shared_path"
+    const val KEY_SHARED_MIME = "shared_mime"
+    const val KEY_SHARED_NAME = "shared_name"
+    const val KEY_SHARED_CAPTURED = "shared_captured"
 
     /**
      * The brief's conditions: a network is always needed; "Wi-Fi only" maps to
@@ -69,6 +76,37 @@ object SyncScheduling {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_NOW,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+
+    /**
+     * A photo or video shared into the app: the user pointed at one exact item,
+     * so it is queued regardless of folder policy or watermark.
+     */
+    fun runShared(
+        context: Context,
+        preferences: SyncPreferences,
+        path: String,
+        mimeType: String,
+        displayName: String,
+        capturedAtMs: Long,
+    ) {
+        val data = workDataOf(
+            KEY_SHARED_PATH to path,
+            KEY_SHARED_MIME to mimeType,
+            KEY_SHARED_NAME to displayName,
+            KEY_SHARED_CAPTURED to capturedAtMs,
+        )
+
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(constraints(preferences))
+            .setInputData(data)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            UNIQUE_SHARED,
             ExistingWorkPolicy.REPLACE,
             request,
         )
