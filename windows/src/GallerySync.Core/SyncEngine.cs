@@ -24,7 +24,8 @@ public sealed class SyncEngine(
     ICloudStore store,
     string destinationRoot,
     Action<string> log,
-    string layout = Protocol.LayoutYearMonth)
+    string layout = Protocol.LayoutYearMonth,
+    long maxBytesPerSecond = 0)
 {
     private const int MaxPasses = 4;
     private const int PageSize = 20;
@@ -155,7 +156,7 @@ public sealed class SyncEngine(
                     : HashingFileStream.Create(part);
                 try
                 {
-                    await source.CopyToAsync(sink, 81920, cancellationToken).ConfigureAwait(false);
+                    await CopyAsync(source, sink, cancellationToken).ConfigureAwait(false);
                     var digest = sink.FinishAndDigest();
                     var size = new FileInfo(part).Length;
 
@@ -213,6 +214,36 @@ public sealed class SyncEngine(
         }
 
         throw new ProtocolException("E_LOCAL_NAME_COLLISION", name);
+    }
+
+    /// <summary>
+    /// The download copy loop, paced to the configured cap. A token bucket would
+    /// be smoother, but "sleep until the elapsed time catches up with the bytes"
+    /// is enough for a background sync and has no state to get wrong.
+    /// </summary>
+    private async Task CopyAsync(Stream source, Stream sink, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            await sink.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            total += read;
+
+            if (maxBytesPerSecond <= 0) continue;
+
+            var expectedMs = total * 1000.0 / maxBytesPerSecond;
+            var elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started)
+                * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            if (expectedMs > elapsedMs)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(expectedMs - elapsedMs), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>

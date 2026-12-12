@@ -230,6 +230,31 @@ public sealed class SupabaseClient : ICloudStore, IDisposable
     }
 
     /// <summary>
+    /// The tombstone hashes, newest first (capped): the server's record of what
+    /// this account has ever delivered, which is what a local integrity check
+    /// compares against.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ListPurgedHashesAsync(
+        int limit = 1000, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAsync(
+            () => RestRequest(
+                HttpMethod.Get,
+                $"/rest/v1/photos?state=eq.purged&select=content_hash&order=purged_at.desc&limit={Math.Clamp(limit, 1, 1000)}"),
+            auth: true,
+            cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.EnumerateArray()
+            .Select(row => row.TryGetProperty("content_hash", out var hash) ? hash.GetString() : null)
+            .Where(hash => !string.IsNullOrEmpty(hash))
+            .Select(hash => hash!)
+            .ToList();
+    }
+
+    /// <summary>
     /// PostgREST answers `Prefer: count=exact` with a `Content-Range: 0-0/N`
     /// header; HEAD keeps the response body empty.
     /// </summary>

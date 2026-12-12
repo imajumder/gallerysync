@@ -91,6 +91,8 @@
                                Margin="12,20,0,8" />
                     <RadioButton x:Name="NavPhotos" Content="Photos" Tag="Photos"
                                  Style="{StaticResource NavItem}" Checked="Nav_Checked" />
+                    <RadioButton x:Name="NavHistory" Content="History" Tag="History"
+                                 Style="{StaticResource NavItem}" Checked="Nav_Checked" />
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="6,0,0,0">
@@ -291,11 +293,27 @@
                                              Style="{StaticResource PillItem}" Checked="Schedule_Changed" />
                             </StackPanel>
 
+                            <TextBlock Text="Download limit" Style="{StaticResource LabelText}" Margin="0,18,0,8" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="LimitNone" Content="Unlimited" Tag="0" GroupName="Limit"
+                                             Style="{StaticResource PillItem}" IsChecked="True" />
+                                <RadioButton x:Name="Limit1" Content="1 MB/s" Tag="1048576" GroupName="Limit"
+                                             Style="{StaticResource PillItem}" />
+                                <RadioButton x:Name="Limit5" Content="5 MB/s" Tag="5242880" GroupName="Limit"
+                                             Style="{StaticResource PillItem}" />
+                            </StackPanel>
+
                             <CheckBox x:Name="AutostartBox" Content="Start GallerySync when I sign in" Margin="0,18,0,0" />
                             <CheckBox x:Name="PauseOnMeteredBox" Content="Pause automatic syncs on metered connections"
                                       Margin="0,12,0,0" />
                             <Button Content="Save" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"
                                     Margin="0,18,0,0" Click="Save_Click" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="Export settings…" Style="{StaticResource TextAction}"
+                                        Margin="0,0,16,0" Click="ExportSettings_Click" />
+                                <Button Content="Import settings…" Style="{StaticResource TextAction}"
+                                        Click="ImportSettings_Click" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -324,6 +342,30 @@
                                     HorizontalAlignment="Left" Margin="0,18,0,0" Click="Save_Click" />
                         </StackPanel>
                     </Border>
+                </StackPanel>
+
+                <!-- ============ history ============ -->
+                <StackPanel x:Name="HistoryPage" Visibility="Collapsed">
+                    <TextBlock Text="History" Style="{StaticResource DisplayText}" />
+                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,4,0,0"
+                               Text="The last 200 runs, newest first." />
+                    <ItemsControl x:Name="HistoryList" Margin="0,18,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <Grid>
+                                            <TextBlock Text="{Binding When}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Tone}" HorizontalAlignment="Right"
+                                                       Style="{StaticResource CaptionText}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}"
+                                                   Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
 
                 <!-- ============ pairing ============ -->
@@ -402,6 +444,8 @@
                                             Margin="0,0,16,0" Click="RefreshPhotos_Click" />
                                     <Button Content="Find duplicates" Style="{StaticResource TextAction}"
                                             Margin="0,0,16,0" Click="FindDuplicates_Click" />
+                                    <Button Content="Verify library" Style="{StaticResource TextAction}"
+                                            Margin="0,0,16,0" Click="VerifyLibrary_Click" />
                                     <Button Content="Delete selected" Click="DeleteSelected_Click"
                                             Background="{StaticResource DangerSurfaceBrush}"
                                             Foreground="{StaticResource DangerBrush}" />

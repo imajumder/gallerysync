@@ -37,6 +37,9 @@ public sealed record AppSettings
 
     [JsonPropertyName("scheduleEndHour")] public int ScheduleEndHour { get; init; } = -1;
 
+    /// <summary>Download cap in bytes per second; 0 means no limit.</summary>
+    [JsonPropertyName("maxBytesPerSecond")] public long MaxBytesPerSecond { get; init; }
+
     public const int DefaultPollSeconds = 300;
     public const int MinPollSeconds = 60;
     public const int MaxPollSeconds = 3600;

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -23,6 +24,7 @@ public partial class MainWindow : System.Windows.Window
     private readonly SettingsStore _settingsStore = new();
     private readonly UsageStore _usageStore = new();
     private readonly KeptStore _keptStore = new();
+    private readonly HistoryStore _historyStore = new();
     private readonly ActivityLog _activityLog = new();
     private int _scheduleStart = -1;
     private int _scheduleEnd = -1;
@@ -256,6 +258,13 @@ public partial class MainWindow : System.Windows.Window
 
     public void LogLine(string message) => Log(message);
 
+    private long SelectedLimit() =>
+        new[] { LimitNone, Limit1, Limit5 }
+            .Where(radio => radio.IsChecked == true)
+            .Select(radio => long.Parse((string)radio.Tag))
+            .DefaultIfEmpty(0)
+            .First();
+
     private int SelectedIntervalSeconds() =>
         new[] { Poll1, Poll5, Poll15, Poll60 }
             .Where(radio => radio.IsChecked == true)
@@ -280,6 +289,10 @@ public partial class MainWindow : System.Windows.Window
         LayoutYearMonth.IsChecked = settings.Layout != Protocol.LayoutFlat;
         LayoutFlat.IsChecked = settings.Layout == Protocol.LayoutFlat;
         PauseOnMeteredBox.IsChecked = settings.PauseOnMetered;
+
+        LimitNone.IsChecked = settings.MaxBytesPerSecond == 0;
+        Limit1.IsChecked = settings.MaxBytesPerSecond == 1_048_576;
+        Limit5.IsChecked = settings.MaxBytesPerSecond == 5_242_880;
 
         _scheduleStart = settings.ScheduleStartHour;
         _scheduleEnd = settings.ScheduleEndHour;
@@ -317,6 +330,7 @@ public partial class MainWindow : System.Windows.Window
             Paused = _paused,
             ScheduleStartHour = _scheduleStart,
             ScheduleEndHour = _scheduleEnd,
+            MaxBytesPerSecond = SelectedLimit(),
         };
 
         if (string.IsNullOrWhiteSpace(settings.ProjectUrl)
@@ -395,7 +409,8 @@ public partial class MainWindow : System.Windows.Window
             using var client = new SupabaseClient(candidate.ProjectUrl, candidate.PublishableKey);
             await client.SignInAsync(candidate.Email, PasswordBox.Password, _running.Token);
 
-            var engine = new SyncEngine(client, candidate.DestinationRoot, Log, candidate.Layout);
+            var engine = new SyncEngine(
+                client, candidate.DestinationRoot, Log, candidate.Layout, candidate.MaxBytesPerSecond);
             var report = await engine.RunOnceAsync(_running.Token);
 
             Log($"Finished - {report.Summary}");
@@ -422,6 +437,16 @@ public partial class MainWindow : System.Windows.Window
             // App-side egress accounting: the true org figure needs a Management
             // API token, which a client must never hold (docs/PROVIDER_DECISION.md).
             UpdateEgress(_usageStore.Add(report.BytesDownloaded));
+
+            _historyStore.Add(new HistoryStore.Run(
+                DateTime.Now,
+                report.Downloaded,
+                report.Verified,
+                report.Purged,
+                report.BytesDownloaded,
+                report.Ok,
+                report.Summary));
+            if (HistoryPage.Visibility == Visibility.Visible) RefreshHistory();
 
             // One balloon per run that actually moved something - not per poll.
             if (report.Downloaded + report.Purged > 0)
@@ -484,7 +509,9 @@ public partial class MainWindow : System.Windows.Window
         ShowPage(ProjectPage, tag == "Project");
         ShowPage(PairingPage, tag == "Pairing");
         ShowPage(PhotosPage, tag == "Photos");
+        ShowPage(HistoryPage, tag == "History");
 
+        if (tag == "History") RefreshHistory();
         if (tag == "Pairing") RefreshPairing();
         if (tag == "Status") UpdateHeader();
         if (tag == "Photos") RefreshPhotos();
@@ -554,6 +581,8 @@ public partial class MainWindow : System.Windows.Window
     }
 
     private void RefreshPhotos_Click(object sender, RoutedEventArgs e) => RefreshPhotos();
+
+    private void RefreshHistory() => HistoryList.ItemsSource = _historyStore.Load();
 
     private void PhotoThumbnail_Click(object sender, MouseButtonEventArgs e)
     {
@@ -923,6 +952,71 @@ public partial class MainWindow : System.Windows.Window
     private void UpdateButton_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo(UpdateChecker.ReleasesPage) { UseShellExecute = true });
 
+    /// <summary>Everything except the password and the pause state: those belong to this machine.</summary>
+    private void ExportSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryRead(out var settings)) return;
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = "galleriesync-settings.json",
+            Filter = "JSON (*.json)|*.json",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        var exported = settings with { ProtectedPassword = string.Empty, Paused = false };
+        File.WriteAllText(
+            dialog.FileName,
+            JsonSerializer.Serialize(exported, new JsonSerializerOptions { WriteIndented = true }));
+        Log($"Settings exported to {dialog.FileName} (no password).");
+    }
+
+    private void ImportSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JSON (*.json)|*.json" };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var imported = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(dialog.FileName));
+            if (imported is null)
+            {
+                Log("That file holds no settings.");
+                return;
+            }
+
+            UrlBox.Text = imported.ProjectUrl;
+            KeyBox.Text = imported.PublishableKey;
+            EmailBox.Text = imported.Email;
+            DestinationBox.Text = imported.DestinationRoot;
+            AutostartBox.IsChecked = imported.Autostart;
+            PauseOnMeteredBox.IsChecked = imported.PauseOnMetered;
+            LayoutYearMonth.IsChecked = imported.Layout != Protocol.LayoutFlat;
+            LayoutFlat.IsChecked = imported.Layout == Protocol.LayoutFlat;
+            LimitNone.IsChecked = imported.MaxBytesPerSecond == 0;
+            Limit1.IsChecked = imported.MaxBytesPerSecond == 1_048_576;
+            Limit5.IsChecked = imported.MaxBytesPerSecond == 5_242_880;
+
+            _scheduleStart = imported.ScheduleStartHour;
+            _scheduleEnd = imported.ScheduleEndHour;
+            if (_scheduleStart == 23 && _scheduleEnd == 7) ScheduleNight.IsChecked = true;
+            else if (_scheduleStart == 18 && _scheduleEnd == 23) ScheduleEvening.IsChecked = true;
+            else ScheduleAlways.IsChecked = true;
+
+            var interval = Math.Clamp(imported.PollIntervalSeconds, 60, 3600);
+            foreach (var radio in new[] { Poll1, Poll5, Poll15, Poll60 })
+            {
+                radio.IsChecked = int.Parse((string)radio.Tag) == interval;
+            }
+
+            Log("Settings imported. Type the password for this account, then Save and sign in.");
+        }
+        catch (Exception exception) when (exception is IOException or JsonException)
+        {
+            Log("Could not read that file: " + exception.Message);
+        }
+    }
+
     private void OpenLogs_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_activityLog.DirectoryPath}\"") { UseShellExecute = true });
 
@@ -985,6 +1079,51 @@ public partial class MainWindow : System.Windows.Window
             }
 
             Log($"Deleted {deleted} duplicate file(s), {FormatBytes(bytes)} freed.");
+        }
+        finally
+        {
+            RefreshPhotos();
+        }
+    }
+
+    /// <summary>
+    /// Re-hashes the library and compares it with the server's tombstones: a
+    /// local file whose hash is not recorded was changed after delivery; a
+    /// tombstone with no file may simply have been deleted by the user.
+    /// </summary>
+    private async void VerifyLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryRead(out var candidate) || _photos.Count == 0) return;
+
+        PhotoCountText.Text = "Hashing files…";
+        try
+        {
+            using var client = new SupabaseClient(candidate.ProjectUrl, candidate.PublishableKey);
+            await client.SignInAsync(candidate.Email, PasswordBox.Password);
+
+            var recorded = (await client.ListPurgedHashesAsync())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var snapshot = _photos.ToList();
+            var local = await Task.Run(() => snapshot
+                .Select(photo => (photo, hash: SafeHash(photo.Path)))
+                .Where(pair => pair.hash is not null)
+                .GroupBy(pair => pair.hash!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First().photo, StringComparer.OrdinalIgnoreCase));
+
+            var unknown = local.Keys.Where(hash => !recorded.Contains(hash)).ToList();
+            var missing = recorded.Count(hash => !local.ContainsKey(hash));
+
+            Log($"Verified {local.Count} file(s): {unknown.Count} not in the cloud record, " +
+                $"{missing} tombstone(s) with no local file.");
+            foreach (var hash in unknown.Take(10))
+            {
+                Log($"  not recorded: {local[hash].Name}");
+            }
+        }
+        catch (Exception exception)
+        {
+            Log("Verify failed - " + ErrorClassifier.Describe(exception));
         }
         finally
         {
