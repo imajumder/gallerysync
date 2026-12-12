@@ -281,6 +281,16 @@
                                              Style="{StaticResource PillItem}" />
                             </StackPanel>
 
+                            <TextBlock Text="Automatic sync window" Style="{StaticResource LabelText}" Margin="0,18,0,8" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="ScheduleAlways" Content="Always" GroupName="Schedule"
+                                             Style="{StaticResource PillItem}" IsChecked="True" Checked="Schedule_Changed" />
+                                <RadioButton x:Name="ScheduleEvening" Content="Evening" GroupName="Schedule"
+                                             Style="{StaticResource PillItem}" Checked="Schedule_Changed" />
+                                <RadioButton x:Name="ScheduleNight" Content="Night" GroupName="Schedule"
+                                             Style="{StaticResource PillItem}" Checked="Schedule_Changed" />
+                            </StackPanel>
+
                             <CheckBox x:Name="AutostartBox" Content="Start GallerySync when I sign in" Margin="0,18,0,0" />
                             <CheckBox x:Name="PauseOnMeteredBox" Content="Pause automatic syncs on metered connections"
                                       Margin="0,12,0,0" />
@@ -367,6 +377,18 @@
                                              Checked="Filter_Changed" />
                             </StackPanel>
 
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <RadioButton x:Name="SortNewest" Content="Newest" Tag="newest" GroupName="PhotoSort"
+                                             Style="{StaticResource PillItem}" IsChecked="True"
+                                             Checked="Sort_Changed" />
+                                <RadioButton x:Name="SortName" Content="Name" Tag="name"
+                                             GroupName="PhotoSort" Style="{StaticResource PillItem}"
+                                             Checked="Sort_Changed" />
+                                <RadioButton x:Name="SortSize" Content="Size" Tag="size"
+                                             GroupName="PhotoSort" Style="{StaticResource PillItem}"
+                                             Checked="Sort_Changed" />
+                            </StackPanel>
+
                             <Grid Margin="0,14,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -411,13 +433,21 @@
                                         <Grid Margin="2,8,0,0">
                                             <CheckBox Content="Select" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                       VerticalAlignment="Center" />
-                                            <Button Style="{StaticResource IconButton}" HorizontalAlignment="Right"
-                                                    ToolTip="Show in File Explorer" Click="RevealPhoto_Click">
-                                                <Viewbox Width="15" Height="15">
-                                                    <Path Data="M1,3.5 L5.5,3.5 L7,5 L14.5,5 L14.5,13 L1,13 Z"
-                                                          Fill="{StaticResource MutedBrush}" />
-                                                </Viewbox>
-                                            </Button>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Style="{StaticResource IconButton}"
+                                                        ToolTip="Keep this photo (protects it from bulk delete)"
+                                                        Click="KeepPhoto_Click">
+                                                    <TextBlock Text="{Binding KeepGlyph}"
+                                                               Foreground="{StaticResource AccentBrush}" FontSize="15" />
+                                                </Button>
+                                                <Button Style="{StaticResource IconButton}"
+                                                        ToolTip="Show in File Explorer" Click="RevealPhoto_Click">
+                                                    <Viewbox Width="15" Height="15">
+                                                        <Path Data="M1,3.5 L5.5,3.5 L7,5 L14.5,5 L14.5,13 L1,13 Z"
+                                                              Fill="{StaticResource MutedBrush}" />
+                                                    </Viewbox>
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
                                     </StackPanel>
                                 </Border>
@@ -456,6 +486,8 @@
                                    VerticalAlignment="Center" Margin="0,0,16,0" />
                         <Button Content="Reset zoom" Style="{StaticResource TextAction}"
                                 Margin="0,0,16,0" Click="ResetZoom_Click" />
+                        <Button Content="Open" Style="{StaticResource TextAction}"
+                                Margin="0,0,16,0" Click="OpenOverlayFile_Click" />
                         <Button Content="Show in folder" Style="{StaticResource TextAction}"
                                 Margin="0,0,16,0" Click="RevealOverlay_Click" />
                         <Button Content="Close" Click="CloseOverlay_Click" />

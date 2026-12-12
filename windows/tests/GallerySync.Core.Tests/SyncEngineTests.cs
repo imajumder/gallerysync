@@ -108,6 +108,13 @@ public sealed class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public void The_disk_guard_refuses_an_impossible_download_but_allows_a_normal_one()
+    {
+        Assert.True(SyncEngine.HasDiskSpace(_root, 1024));
+        Assert.False(SyncEngine.HasDiskSpace(_root, long.MaxValue / 2));
+    }
+
+    [Fact]
     public async Task A_partial_download_resumes_from_what_is_on_disk()
     {
         var bytes = Encoding.UTF8.GetBytes(new string('x', 5000) + "the end");

@@ -40,7 +40,9 @@ internal static class Autostart
             if (enabled)
             {
                 // Quoted: the install path contains spaces for most users.
-                key.SetValue(ValueName, $"\"{ExecutablePath}\"");
+                // --autostart tells the app to wait 30 s before its first sync,
+                // so it does not compete with the rest of the sign-in storm.
+                key.SetValue(ValueName, $"\"{ExecutablePath}\" --autostart");
             }
             else if (key.GetValue(ValueName) is not null)
             {

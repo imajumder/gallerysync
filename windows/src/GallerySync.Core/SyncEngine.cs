@@ -75,6 +75,13 @@ public sealed class SyncEngine(
         }
         else
         {
+            if (!HasDiskSpace(destinationRoot, row.ByteSize))
+            {
+                // Leave the row uploaded: the object stays until there is room.
+                report.Problems.Add($"not enough disk space for {Path.GetFileName(target)}");
+                return;
+            }
+
             await DownloadAndWriteAsync(row, target, report, cancellationToken).ConfigureAwait(false);
         }
 
@@ -206,6 +213,26 @@ public sealed class SyncEngine(
         }
 
         throw new ProtocolException("E_LOCAL_NAME_COLLISION", name);
+    }
+
+    /// <summary>
+    /// Room for this file plus a margin, checked before a download starts so a
+    /// full disk is a problem line, not a half-written file.
+    /// </summary>
+    public static bool HasDiskSpace(string folder, long needed, long margin = 100L * 1024 * 1024)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(folder));
+            if (string.IsNullOrEmpty(root)) return true;
+            return new DriveInfo(root).AvailableFreeSpace >= needed + margin;
+        }
+        catch (Exception exception) when (exception is DriveNotFoundException
+            or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Cannot know: do not block a sync on a guess.
+            return true;
+        }
     }
 
     private static void ApplyTimestamps(string path, DateTimeOffset when)

@@ -22,7 +22,10 @@ public partial class MainWindow : System.Windows.Window
 {
     private readonly SettingsStore _settingsStore = new();
     private readonly UsageStore _usageStore = new();
+    private readonly KeptStore _keptStore = new();
     private readonly ActivityLog _activityLog = new();
+    private int _scheduleStart = -1;
+    private int _scheduleEnd = -1;
     private readonly ObservableCollection<PhotoEntry> _photos = [];
     private bool _paused;
     private ICollectionView? _photoView;
@@ -88,8 +91,34 @@ public partial class MainWindow : System.Windows.Window
     /// <summary>Set by the app to raise a tray balloon.</summary>
     public Action<string>? Notify;
 
-    /// <summary>True while automatic syncs must not run: paused, or metered and asked to avoid.</summary>
-    public bool IsHeld => _paused || (PauseOnMeteredBox.IsChecked == true && NetworkCost.IsMetered());
+    /// <summary>
+    /// True while automatic syncs must not run: paused, metered and asked to
+    /// avoid, or outside the scheduled window.
+    /// </summary>
+    public bool IsHeld =>
+        _paused
+        || (PauseOnMeteredBox.IsChecked == true && NetworkCost.IsMetered())
+        || IsOutsideSchedule();
+
+    private bool IsOutsideSchedule()
+    {
+        if (_scheduleStart < 0 || _scheduleEnd < 0 || _scheduleStart == _scheduleEnd) return false;
+
+        var hour = DateTime.Now.Hour;
+        return _scheduleStart < _scheduleEnd
+            ? hour < _scheduleStart || hour >= _scheduleEnd
+            : hour < _scheduleStart && hour >= _scheduleEnd;
+    }
+
+    private void Schedule_Changed(object sender, RoutedEventArgs e)
+    {
+        // Fires during InitializeComponent, before every pill exists.
+        if (ScheduleNight is null || ScheduleEvening is null) return;
+
+        (_scheduleStart, _scheduleEnd) = ScheduleNight.IsChecked == true ? (23, 7)
+            : ScheduleEvening.IsChecked == true ? (18, 23)
+            : (-1, -1);
+    }
 
     public void SetPaused(bool paused)
     {
@@ -252,6 +281,12 @@ public partial class MainWindow : System.Windows.Window
         LayoutFlat.IsChecked = settings.Layout == Protocol.LayoutFlat;
         PauseOnMeteredBox.IsChecked = settings.PauseOnMetered;
 
+        _scheduleStart = settings.ScheduleStartHour;
+        _scheduleEnd = settings.ScheduleEndHour;
+        if (_scheduleStart == 23 && _scheduleEnd == 7) ScheduleNight.IsChecked = true;
+        else if (_scheduleStart == 18 && _scheduleEnd == 23) ScheduleEvening.IsChecked = true;
+        else ScheduleAlways.IsChecked = true;
+
         try
         {
             PasswordBox.Password = SettingsStore.UnprotectPassword(settings.ProtectedPassword);
@@ -280,6 +315,8 @@ public partial class MainWindow : System.Windows.Window
             Layout = LayoutFlat.IsChecked == true ? Protocol.LayoutFlat : Protocol.LayoutYearMonth,
             PauseOnMetered = PauseOnMeteredBox.IsChecked == true,
             Paused = _paused,
+            ScheduleStartHour = _scheduleStart,
+            ScheduleEndHour = _scheduleEnd,
         };
 
         if (string.IsNullOrWhiteSpace(settings.ProjectUrl)
@@ -491,6 +528,7 @@ public partial class MainWindow : System.Windows.Window
         var root = DestinationBox.Text.Trim();
         if (Directory.Exists(root))
         {
+            var kept = _keptStore.Load();
             var files = new DirectoryInfo(root)
                 .EnumerateFiles("*", SearchOption.AllDirectories)
                 .Where(file => file.Extension.ToLowerInvariant()
@@ -499,7 +537,7 @@ public partial class MainWindow : System.Windows.Window
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .Take(500);
 
-            foreach (var file in files) _photos.Add(new PhotoEntry(file));
+            foreach (var file in files) _photos.Add(new PhotoEntry(file, kept.Contains(file.FullName)));
         }
 
         PhotoCountText.Text = _photos.Count switch
@@ -752,10 +790,10 @@ public partial class MainWindow : System.Windows.Window
 
     private void DeleteSelected_Click(object sender, RoutedEventArgs e)
     {
-        var selected = _photos.Where(photo => photo.IsSelected).ToList();
+        var selected = _photos.Where(photo => photo.IsSelected && !photo.IsKept).ToList();
         if (selected.Count == 0)
         {
-            Log("Select the photos to delete first.");
+            Log("Select the photos to delete first (kept ones are never deleted).");
             return;
         }
 
@@ -791,7 +829,51 @@ public partial class MainWindow : System.Windows.Window
         if (item is not PhotoEntry photo) return false;
         if (_filter == "photos" && photo.IsVideo) return false;
         if (_filter == "videos" && !photo.IsVideo) return false;
-        return _search.Length == 0 || photo.Name.Contains(_search, StringComparison.OrdinalIgnoreCase);
+        if (_search.Length == 0) return true;
+
+        // A name fragment, or a date like 2026-12 or 8 Dec.
+        return photo.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || photo.Modified.ToString("yyyy-MM-dd").Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || photo.Modified.ToString("d MMM yyyy").Contains(_search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void Sort_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_photoView is null) return;
+
+        _photoView.SortDescriptions.Clear();
+        if (SortName.IsChecked == true)
+        {
+            _photoView.SortDescriptions.Add(new SortDescription(nameof(PhotoEntry.Name), ListSortDirection.Ascending));
+        }
+        else if (SortSize.IsChecked == true)
+        {
+            _photoView.SortDescriptions.Add(new SortDescription(nameof(PhotoEntry.Size), ListSortDirection.Descending));
+        }
+        else
+        {
+            _photoView.SortDescriptions.Add(new SortDescription(nameof(PhotoEntry.Modified), ListSortDirection.Descending));
+        }
+    }
+
+    private void KeepPhoto_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: PhotoEntry photo }) return;
+
+        photo.IsKept = !photo.IsKept;
+
+        var kept = _keptStore.Load();
+        if (photo.IsKept) kept.Add(photo.Path);
+        else kept.Remove(photo.Path);
+        _keptStore.Save(kept);
+    }
+
+    private void OpenOverlayFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_overlayPath is not null)
+        {
+            Process.Start(new ProcessStartInfo(_overlayPath) { UseShellExecute = true });
+        }
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -864,7 +946,13 @@ public partial class MainWindow : System.Windows.Window
                 .Where(pair => pair.hash is not null)
                 .GroupBy(pair => pair.hash!)
                 .Where(group => group.Count() > 1)
-                .SelectMany(group => group.OrderBy(pair => pair.photo.Path).Skip(1).Select(pair => pair.photo))
+                // Keep a pinned copy in preference to any other, and never delete one.
+                .SelectMany(group => group
+                    .OrderBy(pair => pair.photo.IsKept ? 1 : 0)
+                    .ThenBy(pair => pair.photo.Path)
+                    .Skip(1)
+                    .Select(pair => pair.photo)
+                    .Where(photo => !photo.IsKept))
                 .ToList();
 
             if (extras.Count == 0)

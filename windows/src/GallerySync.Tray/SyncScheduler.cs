@@ -29,7 +29,8 @@ internal sealed class SyncScheduler : IDisposable
         Action<SyncOutcome> report,
         Action<string> log,
         Dispatcher dispatcher,
-        Func<bool>? shouldHold = null)
+        Func<bool>? shouldHold = null,
+        TimeSpan? firstRunDelay = null)
     {
         _run = run;
         _baseInterval = baseInterval;
@@ -37,7 +38,10 @@ internal sealed class SyncScheduler : IDisposable
         _log = log;
         _shouldHold = shouldHold;
 
-        _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = FirstRunDelay };
+        _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+        {
+            Interval = firstRunDelay ?? FirstRunDelay,
+        };
         _timer.Tick += OnTick;
     }
 

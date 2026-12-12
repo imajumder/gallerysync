@@ -32,6 +32,11 @@ public sealed record AppSettings
     /// <summary>Hold automatic syncs while Windows says the connection is metered.</summary>
     [JsonPropertyName("pauseOnMetered")] public bool PauseOnMetered { get; init; } = true;
 
+    /// <summary>Automatic syncs only run inside this hour window; -1/-1 means always.</summary>
+    [JsonPropertyName("scheduleStartHour")] public int ScheduleStartHour { get; init; } = -1;
+
+    [JsonPropertyName("scheduleEndHour")] public int ScheduleEndHour { get; init; } = -1;
+
     public const int DefaultPollSeconds = 300;
     public const int MinPollSeconds = 60;
     public const int MaxPollSeconds = 3600;

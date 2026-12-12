@@ -58,7 +58,11 @@ public partial class App : System.Windows.Application
             report: OnSyncOutcome,
             log: _window.LogLine,
             dispatcher: Dispatcher,
-            shouldHold: () => _window.IsHeld);
+            shouldHold: () => _window.IsHeld,
+            // Started by the Run key: give sign-in a moment to settle.
+            firstRunDelay: e.Args.Contains("--autostart")
+                ? TimeSpan.FromSeconds(30)
+                : TimeSpan.FromSeconds(5));
         _scheduler.Start();
 
         _powerHandler = (_, args) =>

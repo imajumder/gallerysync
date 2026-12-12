@@ -16,10 +16,13 @@ public sealed class PhotoEntry : INotifyPropertyChanged
     private static readonly HashSet<string> VideoExtensions =
         [".mp4", ".3gp", ".webm", ".mov"];
 
-    public PhotoEntry(FileInfo file)
+    public PhotoEntry(FileInfo file, bool kept = false)
     {
         Path = file.FullName;
         Name = file.Name;
+        Size = file.Length;
+        Modified = file.LastWriteTime;
+        _kept = kept;
         IsVideo = VideoExtensions.Contains(file.Extension.ToLowerInvariant());
         Detail = $"{(IsVideo ? "video · " : "")}{FormatSize(file.Length)} · {file.LastWriteTime:d MMM yyyy}";
 
@@ -34,6 +37,25 @@ public sealed class PhotoEntry : INotifyPropertyChanged
     public string Name { get; }
     public string Detail { get; }
     public bool IsVideo { get; }
+    public long Size { get; }
+    public DateTime Modified { get; }
+
+    private bool _kept;
+
+    /// <summary>Pinned by the user: bulk delete and duplicate cleanup never touch it.</summary>
+    public bool IsKept
+    {
+        get => _kept;
+        set
+        {
+            if (_kept == value) return;
+            _kept = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsKept)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(KeepGlyph)));
+        }
+    }
+
+    public string KeepGlyph => _kept ? "★" : "☆";
 
     /// <summary>Null only when neither WPF nor the shell can produce one.</summary>
     public BitmapSource? Thumbnail { get; }

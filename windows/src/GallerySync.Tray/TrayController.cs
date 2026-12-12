@@ -16,6 +16,10 @@ internal sealed class TrayController : IDisposable
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open GallerySync", null, (_, _) => app.ShowWindow());
         menu.Items.Add("Sync now", null, (_, _) => app.SyncNow());
+        menu.Items.Add("Open photos folder", null, (_, _) => OpenFolder(
+            new GallerySync.Core.SettingsStore().Load()?.DestinationRoot));
+        menu.Items.Add("Open logs", null, (_, _) => OpenFolder(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GallerySync", "logs")));
 
         _pauseItem = new ToolStripMenuItem("Pause syncing") { CheckOnClick = true };
         _pauseItem.CheckedChanged += (_, _) =>
@@ -56,6 +60,15 @@ internal sealed class TrayController : IDisposable
     /// <summary>A balloon, which Windows 10+ shows as a toast.</summary>
     public void Notify(string title, string text) =>
         _icon.ShowBalloonTip(5000, title, text, ToolTipIcon.Info);
+
+    private static void OpenFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        System.IO.Directory.CreateDirectory(path);
+        System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+    }
 
     /// <summary>A stream-based Icon has to outlive the icon, so the stream is kept as a field.</summary>
     private static (Icon Icon, Stream? Stream) LoadIcon()
