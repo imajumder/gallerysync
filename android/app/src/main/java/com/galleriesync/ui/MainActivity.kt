@@ -210,15 +210,23 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
             )
 
             Step.SETTINGS -> SettingsScreen(
+                app = app,
                 initial = app.settings.load(),
                 onSaved = { preferences ->
                     val before = app.settings.load()
                     app.settings.save(preferences)
-                    // Turning backfill on means scanning from the beginning;
-                    // the queue dedupes by hash, so nothing is re-sent.
-                    if (!before.backfillBeforeSetup && preferences.backfillBeforeSetup) {
+
+                    // Turning backfill on, or moving its bounds, means scanning
+                    // from the beginning; the queue dedupes by hash, so nothing
+                    // is re-sent.
+                    val backfillChanged = before.backfillFromMs != preferences.backfillFromMs ||
+                        before.backfillToMs != preferences.backfillToMs
+                    if (preferences.backfillBeforeSetup &&
+                        (!before.backfillBeforeSetup || backfillChanged)
+                    ) {
                         app.watermark.set(Watermark())
                     }
+
                     app.startSyncIfReady()
                     step = Step.STATUS
                 },

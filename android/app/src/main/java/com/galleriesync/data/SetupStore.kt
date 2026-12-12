@@ -39,6 +39,19 @@ class SetupStore(context: Context) {
         get() = prefs.getString(KEY_LATEST, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_LATEST, value).apply()
 
+    /** Persistent pause, toggled from the status screen or the Quick Settings tile. */
+    var paused: Boolean
+        get() = prefs.getBoolean(KEY_PAUSED, false)
+        set(value) = prefs.edit().putBoolean(KEY_PAUSED, value).apply()
+
+    /** Automatic syncs wait until this time; a manual sync or a share ignores it. */
+    var snoozedUntilMs: Long
+        get() = prefs.getLong(KEY_SNOOZE, 0)
+        set(value) = prefs.edit().putLong(KEY_SNOOZE, value).apply()
+
+    fun isHeld(nowMs: Long = System.currentTimeMillis()): Boolean =
+        paused || snoozedUntilMs > nowMs
+
     fun reset() {
         prefs.edit().remove(KEY_BATTERY).apply()
     }
@@ -50,5 +63,7 @@ class SetupStore(context: Context) {
         const val KEY_USAGE_AT = "setup.last_usage_at"
         const val KEY_UPDATE_AT = "setup.last_update_check"
         const val KEY_LATEST = "setup.latest_version"
+        const val KEY_PAUSED = "setup.paused"
+        const val KEY_SNOOZE = "setup.snoozed_until"
     }
 }

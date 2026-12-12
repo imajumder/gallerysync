@@ -18,6 +18,11 @@ data class SyncPreferences(
     val includeDownloads: Boolean = false,
     val includeVideos: Boolean = true,
     val backfillBeforeSetup: Boolean = false,
+    /** Optional bounds for a backfill, epoch millis; 0 = unbounded. */
+    val backfillFromMs: Long = 0,
+    val backfillToMs: Long = 0,
+    /** Automatic syncs stay away below this battery percentage. */
+    val batteryFloor: Int = 15,
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 

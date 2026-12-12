@@ -188,6 +188,18 @@ class Uploader(
         var run = UploadRun()
         var handled = 0
 
+        SyncProgress.begin(total = queue.pending(budget).size)
+        try {
+            return drain(session, budget, run, handled)
+        } finally {
+            SyncProgress.end()
+        }
+    }
+
+    private suspend fun drain(session: AuthSession, budget: Int, start: UploadRun, startHandled: Int): UploadRun {
+        var run = start
+        var handled = startHandled
+
         // A photo refused permanently keeps its `pending` state on purpose (the
         // UI explains it), so the queue would hand the same row back on the next
         // read. Remembering what this run already saw is what makes "at most
@@ -203,6 +215,7 @@ class Uploader(
             for (photo in batch) {
                 considered += photo.contentHash
                 handled += 1
+                SyncProgress.next(photo.displayName)
                 run = when (upload(session, photo)) {
                     UploadOutcome.UPLOADED -> run.copy(uploaded = run.uploaded + 1)
                     UploadOutcome.ALREADY -> run.copy(alreadyPresent = run.alreadyPresent + 1)

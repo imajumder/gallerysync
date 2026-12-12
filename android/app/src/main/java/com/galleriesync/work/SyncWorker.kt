@@ -77,6 +77,19 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         if (access == AccessLevel.NONE) {
             return Result.success().also { Log.i(TAG, "no photo access; nothing to do") }
         }
+
+        // Automatic runs respect the user's hold (pause or snooze) and the
+        // battery floor. An explicit share or pick is always honoured.
+        val explicit = inputData.getStringArray(SyncScheduling.KEY_SHARED_PATHS) != null
+        if (!explicit) {
+            if (app.setup.isHeld()) {
+                return Result.success().also { Log.i(TAG, "sync is paused or snoozed") }
+            }
+            if (batteryPercent() < app.settings.load().batteryFloor) {
+                return Result.success().also { Log.i(TAG, "battery below the floor") }
+            }
+        }
+
         Log.i(TAG, "run starting (photo access: $access)")
 
         val api = SupabaseApi(settings.projectUrl, settings.publishableKey)
@@ -166,6 +179,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 "Cloud buffer almost full",
                 "${Quota.percent(usage!!)}% of the free 1 GB is used and uploads are paused. " +
                     "Open GallerySync on the laptop so it can download and clear them.",
+                channel = Notifications.CHANNEL_QUOTA,
             )
         } else if (quota == Quota.Level.WARN) {
             Notifications.show(
@@ -173,6 +187,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 Notifications.ID_QUOTA_WARNING,
                 "Cloud buffer is filling up",
                 "${Quota.percent(usage!!)}% of the free 1 GB is used. The laptop has not synced in a while.",
+                channel = Notifications.CHANNEL_QUOTA,
             )
         }
 
@@ -497,6 +512,11 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             }
             return Digest(hex, total)
         }
+    }
+
+    private fun batteryPercent(): Int {
+        val manager = applicationContext.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+        return manager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
     }
 
     private fun openStream(uri: String): InputStream? = runCatching {

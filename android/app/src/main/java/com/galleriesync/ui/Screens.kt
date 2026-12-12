@@ -2,6 +2,7 @@ package com.galleriesync.ui
 
 import android.Manifest
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -17,7 +18,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,12 +30,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +53,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +77,7 @@ import com.galleriesync.update.UpdateCheck
 import com.galleriesync.sync.ConnectionProbe
 import com.galleriesync.sync.SessionProvider
 import com.galleriesync.sync.SupabaseApi
+import com.galleriesync.sync.SyncProgress
 import com.galleriesync.ui.components.AppHeader
 import com.galleriesync.ui.components.EmptyState
 import com.galleriesync.ui.components.Field
@@ -308,8 +326,20 @@ fun BatteryScreen(ignoring: Boolean, onDone: () -> Unit) {
 // --- sync settings ------------------------------------------------------------------------------
 
 @Composable
-fun SettingsScreen(initial: SyncPreferences, onSaved: (SyncPreferences) -> Unit, onCancel: () -> Unit) {
+fun SettingsScreen(
+    app: GallerySyncApp,
+    initial: SyncPreferences,
+    onSaved: (SyncPreferences) -> Unit,
+    onCancel: () -> Unit,
+) {
     var preferences by remember { mutableStateOf(initial) }
+    var showFrom by remember { mutableStateOf(false) }
+    var showTo by remember { mutableStateOf(false) }
+    val fromPicker = rememberDatePickerState(initialSelectedDateMillis = preferences.backfillFromMs.takeIf { it > 0 })
+    val toPicker = rememberDatePickerState(initialSelectedDateMillis = preferences.backfillToMs.takeIf { it > 0 })
+
+    val savedSettings = remember { app.credentials.load() }
+    var deviceName by remember { mutableStateOf(savedSettings?.deviceId.orEmpty()) }
 
     ScreenScaffold(title = "Sync settings", subtitle = "When and what GallerySync picks up.") {
         InfoCard(title = "Conditions") {
@@ -357,12 +387,79 @@ fun SettingsScreen(initial: SyncPreferences, onSaved: (SyncPreferences) -> Unit,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (preferences.backfillBeforeSetup) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TextAction("From: ${dayLabel(preferences.backfillFromMs)}", onClick = { showFrom = true })
+                    TextAction("To: ${dayLabel(preferences.backfillToMs)}", onClick = { showTo = true })
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        InfoCard(title = "Battery") {
+            Text(
+                "Automatic syncs stay away below:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15, 30, 50).forEach { floor ->
+                    FilterChip(
+                        selected = preferences.batteryFloor == floor,
+                        onClick = { preferences = preferences.copy(batteryFloor = floor) },
+                        label = { Text("$floor%") },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        InfoCard(title = "This device") {
+            Field(deviceName, { deviceName = it }, "Device name", "samsung-m35")
+            if (savedSettings != null && deviceName.trim().isNotEmpty() && deviceName.trim() != savedSettings.deviceId) {
+                TextAction("Save name", onClick = {
+                    app.credentials.save(savedSettings.copy(deviceId = deviceName.trim().take(64)))
+                })
+            }
         }
 
         Spacer(Modifier.height(20.dp))
         PrimaryButton("Save", onClick = { onSaved(preferences) }, modifier = Modifier.fillMaxWidth())
         TextAction("Cancel", onClick = onCancel)
+
+        if (showFrom) {
+            DatePickerDialog(
+                onDismissRequest = { showFrom = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        preferences = preferences.copy(backfillFromMs = fromPicker.selectedDateMillis ?: 0)
+                        showFrom = false
+                    }) { Text("OK") }
+                },
+            ) { DatePicker(state = fromPicker) }
+        }
+
+        if (showTo) {
+            DatePickerDialog(
+                onDismissRequest = { showTo = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        preferences = preferences.copy(backfillToMs = toPicker.selectedDateMillis ?: 0)
+                        showTo = false
+                    }) { Text("OK") }
+                },
+            ) { DatePicker(state = toPicker) }
+        }
     }
+}
+
+/** "Any" for an unset bound, otherwise the local date. */
+private fun dayLabel(epochMs: Long): String = if (epochMs <= 0) {
+    "Any"
+} else {
+    java.time.Instant.ofEpochMilli(epochMs)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
 }
 
 // --- queue manager ------------------------------------------------------------------------------
@@ -415,12 +512,16 @@ fun QueueScreen(app: GallerySyncApp, onBack: () -> Unit) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rows, key = { it.contentHash }) { row ->
                 InfoCard {
-                    Text(
-                        row.displayName.ifBlank { row.contentHash.take(12) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        QueueThumbnail(row.uri, row.mimeType)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            row.displayName.ifBlank { row.contentHash.take(12) },
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         buildString {
                             append(stageLabel(row.state))
@@ -447,6 +548,53 @@ fun QueueScreen(app: GallerySyncApp, onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * A small preview decoded from the row's own URI, bounded by its header first
+ * so a 50 MB file is never read into memory. Videos keep an empty tile: a frame
+ * per row would cost more than it tells.
+ */
+@Composable
+private fun QueueThumbnail(uri: String, mimeType: String) {
+    val context = LocalContext.current
+    var image by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(uri, mimeType) {
+        if (mimeType.startsWith("video/")) return@LaunchedEffect
+
+        image = withContext(Dispatchers.IO) {
+            runCatching {
+                val parsed = Uri.parse(uri)
+                fun open() = if (parsed.scheme == "file") {
+                    java.io.File(parsed.path!!).inputStream()
+                } else {
+                    context.contentResolver.openInputStream(parsed)
+                }
+
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return@runCatching null
+
+                var sample = 1
+                while (bounds.outWidth / sample > 192 || bounds.outHeight / sample > 192) sample *= 2
+
+                open()?.use {
+                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                }?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        image?.let {
+            Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -554,6 +702,49 @@ fun StatusScreen(
                 },
             )
             if (optimised) StatusPill("Battery optimisation on", Tone.WARNING)
+            if (app.setup.isHeld()) StatusPill("Paused", Tone.WARNING)
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (app.setup.isHeld()) {
+                TextAction("Resume sync", onClick = {
+                    app.setup.paused = false
+                    app.setup.snoozedUntilMs = 0
+                    SyncScheduling.runNow(context, app.settings.load())
+                })
+            } else {
+                TextAction("Pause", onClick = { app.setup.paused = true })
+                TextAction("Snooze 1 hour", onClick = {
+                    app.setup.snoozedUntilMs = System.currentTimeMillis() + 60 * 60 * 1000
+                })
+            }
+        }
+
+        // What the upload half is doing right now, straight from the worker.
+        val running by SyncProgress.running.collectAsState()
+        running?.let { progress ->
+            Spacer(Modifier.height(12.dp))
+            InfoCard {
+                Text(
+                    if (progress.fileName.isEmpty()) "Starting…" else "Uploading ${progress.fileName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = {
+                        if (progress.total > 0) progress.done.toFloat() / progress.total else 0f
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "${progress.done} of ${progress.total}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         Spacer(Modifier.height(16.dp))

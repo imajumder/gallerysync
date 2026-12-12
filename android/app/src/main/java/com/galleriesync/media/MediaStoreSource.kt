@@ -124,6 +124,19 @@ class MediaStoreSource(private val context: Context) {
             )
         }
 
+        // A bounded backfill: only when the user asked for older photos, and
+        // only for images - video rows have no usable DATE_ADDED on some devices.
+        if (!byId && preferences.backfillBeforeSetup) {
+            if (preferences.backfillFromMs > 0) {
+                clauses += "$dateAdded >= ?"
+                args += (preferences.backfillFromMs / 1000).toString()
+            }
+            if (preferences.backfillToMs > 0) {
+                clauses += "$dateAdded <= ?"
+                args += (preferences.backfillToMs / 1000).toString()
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= 29) {
             // API 26-28 has no IS_PENDING column; there the provider only
             // publishes a row once the file is complete.
