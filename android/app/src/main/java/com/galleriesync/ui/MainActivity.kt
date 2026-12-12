@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Step { ONBOARDING, PERMISSIONS, BATTERY, SETTINGS, QUEUE, STATUS }
+enum class Step { ONBOARDING, GUIDE, PERMISSIONS, BATTERY, SETTINGS, QUEUE, STATUS }
 
 @Composable
 fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
@@ -171,6 +171,7 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
                 initial = settings,
                 scanned = scanned,
                 onScanQr = { scanning = true },
+                onOpenGuide = { step = Step.GUIDE },
                 onSaved = { saved, session ->
                     app.forgetProject()
                     app.credentials.save(saved)
@@ -187,6 +188,8 @@ fun GallerySyncRoot(activity: ComponentActivity, resumeCount: Int = 0) {
                 },
                 onCancel = { if (settings?.isComplete == true) step = Step.STATUS },
             )
+
+            Step.GUIDE -> SetupGuideScreen(onBack = { step = Step.ONBOARDING })
 
             Step.PERMISSIONS -> PermissionsScreen(
                 access = access,

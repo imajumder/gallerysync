@@ -82,6 +82,8 @@
 
                     <TextBlock Text="SETUP" Style="{StaticResource CaptionText}" FontWeight="SemiBold"
                                Margin="12,20,0,8" />
+                    <RadioButton x:Name="NavGuide" Content="Setup guide" Tag="Guide"
+                                 Style="{StaticResource NavItem}" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavProject" Content="Project" Tag="Project"
                                  Style="{StaticResource NavItem}" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavPairing" Content="Pairing" Tag="Pairing"
@@ -247,6 +249,70 @@
                         <Button Content="Open logs" Style="{StaticResource TextAction}" Margin="16,0,0,0"
                                 Click="OpenLogs_Click" ToolTip="The activity log, also kept on disk for two weeks" />
                     </StackPanel>
+                </StackPanel>
+
+                <!-- ============ setup guide ============ -->
+                <StackPanel x:Name="GuidePage" Visibility="Collapsed">
+                    <TextBlock Text="Setup guide" Style="{StaticResource DisplayText}" />
+                    <TextBlock Style="{StaticResource CaptionText}" Margin="0,4,0,0"
+                               Text="About five minutes with Supabase - free, no card needed." />
+
+                    <Border Style="{StaticResource Card}" Margin="0,18,0,0">
+                        <StackPanel>
+                            <TextBlock Text="1 · Create the project" Style="{StaticResource SectionText}" />
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,4,0,0"
+                                       Text="Sign up or sign in at supabase.com and create a project. Any name and region; keep the database password somewhere safe." />
+                            <Button Content="Open Supabase" Style="{StaticResource TextAction}"
+                                    HorizontalAlignment="Left" Click="OpenSupabase_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="2 · Run the setup SQL" Style="{StaticResource SectionText}" />
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,4,0,0"
+                                       Text="Copy the SQL, open the SQL editor, paste it and press Run. It should say “Success. No rows returned”." />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="CopySqlButton" Content="Copy setup SQL"
+                                        Style="{StaticResource PrimaryButton}" Margin="0,0,12,0"
+                                        Click="CopySetupSql_Click" />
+                                <Button Content="Open the SQL editor" Style="{StaticResource TextAction}"
+                                        Click="OpenSqlEditor_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="3 · Create your account" Style="{StaticResource SectionText}" />
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,4,0,0"
+                                       Text="In Authentication → Users, add a user with an email and password. This is the account both apps sign in with - not your Supabase login." />
+                            <Button Content="Open Authentication" Style="{StaticResource TextAction}"
+                                    HorizontalAlignment="Left" Click="OpenAuth_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="4 · Copy the URL and key" Style="{StaticResource SectionText}" />
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,4,0,0"
+                                       Text="In Project Settings → API. The key starts with sb_publishable_ - never paste the secret or service_role key." />
+                            <Button Content="Open API settings" Style="{StaticResource TextAction}"
+                                    HorizontalAlignment="Left" Click="OpenApiKeys_Click" />
+                            <Button Content="I have them - go to Project" Style="{StaticResource PrimaryButton}"
+                                    HorizontalAlignment="Left" Margin="0,10,0,0" Click="GoToProject_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="5 · Pair your phone" Style="{StaticResource SectionText}" />
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,4,0,0"
+                                       Text="Once your project is connected, the Pairing page shows a QR the phone scans - the URL, key and email are filled in for you." />
+                            <Button Content="Show the pairing QR" Style="{StaticResource TextAction}"
+                                    HorizontalAlignment="Left" Click="GoToPairingFromGuide_Click" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- ============ sync ============ -->

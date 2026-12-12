@@ -20,9 +20,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,7 +59,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.galleriesync.BuildConfig
@@ -113,6 +117,7 @@ fun OnboardingScreen(
     initial: ConnectionSettings?,
     scanned: PairingPayload?,
     onScanQr: () -> Unit,
+    onOpenGuide: () -> Unit,
     onSaved: (ConnectionSettings, AuthSession) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -142,6 +147,9 @@ fun OnboardingScreen(
         title = if (initial?.isComplete == true) "Project settings" else "Connect your project",
         subtitle = "Your own free Supabase project. Nothing is sent anywhere else.",
     ) {
+        TextAction("New to Supabase? Create your project", onClick = onOpenGuide)
+        Spacer(Modifier.height(8.dp))
+
         Field(projectUrl, { projectUrl = it }, "Project URL", "https://abcdefgh.supabase.co")
         Spacer(Modifier.height(10.dp))
         Field(publishableKey, { publishableKey = it }, "Publishable key", "sb_publishable_…")
@@ -210,6 +218,118 @@ fun OnboardingScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+// --- setup guide --------------------------------------------------------------------------------
+
+/**
+ * The friendly version of the README: four steps, the exact dashboard links and
+ * the project's own setup SQL on the clipboard. It exists so the first run does
+ * not begin with a long text and a blank "Project URL" field.
+ */
+@Composable
+fun SetupGuideScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+
+    val setupSql = remember {
+        runCatching { context.assets.open("setup.sql").bufferedReader().use { it.readText() } }.getOrDefault("")
+    }
+
+    ScreenScaffold(
+        title = "Create your backend",
+        subtitle = "About five minutes with Supabase - free, no card needed.",
+        onBack = onBack,
+    ) {
+        GuideStep(
+            number = 1,
+            title = "Create the project",
+            body = "Sign up or sign in at supabase.com and create a project. Any name and region; " +
+                "keep the database password somewhere safe.",
+        ) {
+            TextAction("Open Supabase", onClick = { openUrl(context, "https://supabase.com/dashboard") })
+        }
+
+        GuideStep(
+            number = 2,
+            title = "Run the setup SQL",
+            body = "Copy the SQL, open the SQL editor, paste it and press Run. It should say " +
+                "“Success. No rows returned”.",
+        ) {
+            PrimaryButton(
+                if (copied) "Copied" else "Copy setup SQL",
+                enabled = setupSql.isNotEmpty(),
+                onClick = {
+                    clipboard.setText(AnnotatedString(setupSql))
+                    copied = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextAction("Open the SQL editor", onClick = {
+                openUrl(context, "https://supabase.com/dashboard/project/_/sql/new")
+            })
+        }
+
+        GuideStep(
+            number = 3,
+            title = "Create your account",
+            body = "In Authentication → Users, add a user with an email and password. This is the " +
+                "account both apps sign in with - not your Supabase login.",
+        ) {
+            TextAction("Open Authentication", onClick = {
+                openUrl(context, "https://supabase.com/dashboard/project/_/auth/users")
+            })
+        }
+
+        GuideStep(
+            number = 4,
+            title = "Copy the URL and key",
+            body = "In Project Settings → API. The key starts with sb_publishable_ - never paste " +
+                "the secret or service_role key.",
+        ) {
+            TextAction("Open API settings", onClick = {
+                openUrl(context, "https://supabase.com/dashboard/project/_/settings/api")
+            })
+        }
+
+        Spacer(Modifier.height(8.dp))
+        PrimaryButton("I have them - connect", onClick = onBack, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun GuideStep(
+    number: Int,
+    title: String,
+    body: String,
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
+    InfoCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    number.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+        }
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        extra()
+    }
+    Spacer(Modifier.height(10.dp))
 }
 
 // --- permissions --------------------------------------------------------------------------------

@@ -23,6 +23,8 @@
   <ItemGroup>
     <Resource Include="..\..\assets\GallerySync.ico" Link="assets\GallerySync.ico" />
     <Resource Include="..\..\assets\GallerySync-mark.png" Link="assets\GallerySync-mark.png" />
+    <!-- The setup guide copies the real SQL, so it can never go stale. -->
+    <Resource Include="..\..\..\supabase\setup.sql" Link="assets\setup.sql" />
   </ItemGroup>
 
 </Project>

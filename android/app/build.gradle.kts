@@ -77,6 +77,18 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
+// The setup guide copies the real SQL out of the repository at build time, so
+// the phone can never show a stale version of setup.sql.
+val copySetupSql by tasks.registering(Copy::class) {
+    from(rootProject.file("../supabase/setup.sql"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+}
+
+tasks.named("preBuild") { dependsOn(copySetupSql) }
+
+// The copied asset is a build output, not source.
+tasks.named<Delete>("clean") { delete(layout.projectDirectory.dir("src/main/assets/setup.sql")) }
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.runtime)

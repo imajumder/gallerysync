@@ -63,6 +63,8 @@ public partial class MainWindow : System.Windows.Window
         else
         {
             AutostartBox.IsChecked = Autostart.IsEnabled();
+            // Nothing configured: the guide is the useful first page.
+            NavGuide.IsChecked = true;
         }
 
         if (string.IsNullOrWhiteSpace(DestinationBox.Text))
@@ -510,6 +512,7 @@ public partial class MainWindow : System.Windows.Window
         ShowPage(PairingPage, tag == "Pairing");
         ShowPage(PhotosPage, tag == "Photos");
         ShowPage(HistoryPage, tag == "History");
+        ShowPage(GuidePage, tag == "Guide");
 
         if (tag == "History") RefreshHistory();
         if (tag == "Pairing") RefreshPairing();
@@ -540,6 +543,45 @@ public partial class MainWindow : System.Windows.Window
     }
 
     private void GoToSync_Click(object sender, RoutedEventArgs e) => NavSync.IsChecked = true;
+
+    // ---------------------------------------------------------------- setup guide
+
+    private static void OpenUrl(string url) =>
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+    private void OpenSupabase_Click(object sender, RoutedEventArgs e) =>
+        OpenUrl("https://supabase.com/dashboard");
+
+    private void OpenSqlEditor_Click(object sender, RoutedEventArgs e) =>
+        OpenUrl("https://supabase.com/dashboard/project/_/sql/new");
+
+    private void OpenAuth_Click(object sender, RoutedEventArgs e) =>
+        OpenUrl("https://supabase.com/dashboard/project/_/auth/users");
+
+    private void OpenApiKeys_Click(object sender, RoutedEventArgs e) =>
+        OpenUrl("https://supabase.com/dashboard/project/_/settings/api");
+
+    private void GoToPairingFromGuide_Click(object sender, RoutedEventArgs e) => NavPairing.IsChecked = true;
+
+    /// <summary>The real setup.sql, embedded from the repository at build time.</summary>
+    private void CopySetupSql_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var resource = System.Windows.Application.GetResourceStream(
+                new Uri("pack://application:,,,/assets/setup.sql"));
+            if (resource is null) return;
+
+            using var reader = new StreamReader(resource.Stream);
+            System.Windows.Clipboard.SetText(reader.ReadToEnd());
+            CopySqlButton.Content = "Copied";
+            Log("setup.sql copied to the clipboard.");
+        }
+        catch (Exception exception)
+        {
+            Log("Could not copy the SQL: " + exception.Message);
+        }
+    }
 
     private void GoToProject_Click(object sender, RoutedEventArgs e) => NavProject.IsChecked = true;
 
